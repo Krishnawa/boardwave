@@ -1,0 +1,9 @@
+@page { size: A4; margin: 18mm 17mm 18mm; @bottom-right { content: counter(page); font: 9pt "DejaVu Sans"; color: #667 } @bottom-left { content: "BoardWave user manual"; font: 9pt "DejaVu Sans"; color: #667 } }
+body { font: 10pt/1.5 "Inter","Liberation Sans","DejaVu Sans",sans-serif; color: #1c2430 }
+h1 { font-size: 24pt; margin: 0 0 6pt } h2 { font-size: 16pt; margin: 22pt 0 6pt; border-bottom: 1px solid #c9d2dc; padding-bottom: 3pt }
+h3 { font-size: 12pt; margin: 15pt 0 4pt } h1,h2,h3 { break-after: avoid; line-height: 1.25 }
+figure { margin: 8pt 0 11pt; break-inside: avoid } img { width: 100%; max-height: 96mm; object-fit: contain; object-position: left }
+figcaption { font-size: 8.5pt; color: #566; margin-top: 3pt }
+table { border-collapse: collapse; width: 100%; margin: 7pt 0 11pt; font-size: 9pt } td,th { border-bottom: 1px solid #d5dce4; padding: 4pt 6pt 4pt 0; text-align: left; vertical-align: top } th { border-bottom: 1.5px solid #66788a } tr { break-inside: avoid } thead { display: table-header-group }
+pre { background: #f1f4f7; padding: 7pt 9pt; font: 8.5pt/1.45 "DejaVu Sans Mono"; white-space: pre-wrap; break-inside: avoid } code { font-family: "DejaVu Sans Mono"; font-size: 88% }
+#TOC { break-inside: avoid; margin: 10pt 0 } #TOC ul { list-style: none; padding: 0; margin: 0; columns: 2 } #TOC a { color: #1f5fa8; text-decoration: none } a { color: #1f5fa8 }

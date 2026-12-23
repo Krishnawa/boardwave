@@ -1,0 +1,325 @@
+# BoardWave user manual
+
+BoardWave 0.1.0 for Linux. It opens a KiCad board and shows how signals, power and fields behave on it, in 3D and 2D. All screenshots come from the program itself, running the demo board in `examples/` unless the text says otherwise.
+
+## 1. What it does
+
+| You want to see | Open this analysis | Solver | Typical time |
+|---|---|---|---|
+| Trace impedance over frequency, microstrip electric field | Trace impedance | Fast | 1 s |
+| Wave propagation and delay | Wave propagation and delay | Fast | 1 s |
+| Impedance along a net | TDR impedance | Fast | 1 s |
+| Crosstalk heat map | Crosstalk map | Fast | 1 to 25 s |
+| Voltage drop, current density, DC resistance | DC drop and current density | Fast | a few s |
+| Supply impedance and decoupling capacitors | Supply impedance and capacitors | Fast | a few s |
+| Filter capacitor behaviour | Filter response | Fast | instant |
+| Ground bounce | Ground bounce | Fast | instant |
+| Near-field E and H, radiated emission estimate | Near field and emissions | Fast | a few s |
+| Real-time wave, S-parameters, E-field, H-field | Full wave (openEMS) | openEMS | 10 s to several minutes |
+| Antenna size, match, gain and pattern | Antenna design (openEMS) | openEMS | 1 to 4 minutes |
+
+The **fast** solvers use formulas and field solves on the board's cross-section and copper. Use them first, on every net. **openEMS** solves Maxwell's equations on the real geometry. Use it to confirm the few nets that matter.
+
+## 2. Install
+
+You need Ubuntu 24.04, or a similar Debian-based system, about 3 GB of free disk space and an internet connection.
+
+```
+tar xf boardwave-0.1.0.tar.gz
+cd boardwave-0.1.0
+./install.sh
+```
+
+The script asks for your password once, to install system packages. It then builds openEMS, which takes 5 to 15 minutes. Everything else goes into your home folder. Start the program with `boardwave`, or from the applications menu.
+
+To remove it, run `./uninstall.sh`.
+
+**KiCad button.** The installer adds a BoardWave button to every KiCad version you have already started. If KiCad was new, start it once and run `install.sh` again. In the PCB editor, choose **Tools > External Plugins > BoardWave**. The button hands over a copy of the board, so your project file is never changed.
+
+**You don't need the button.** BoardWave opens `.kicad_pcb` files directly.
+
+## 3. What BoardWave needs from you
+
+BoardWave reads tracks, vias, zones, pads and the stackup from the KiCad file. These things aren't in the file, so check or enter them:
+
+| Input | Where to find it | Why it matters |
+|---|---|---|
+| Layer thickness, εr and loss tangent | Your board maker's stackup sheet | Sets every impedance and delay. This is the most important one. |
+| Rise time of the driver | Chip datasheet or IBIS file | Sets crosstalk, reflections and emissions, more than clock frequency does |
+| Driver and load impedance | Chip datasheet | Sets reflections. Enter `1e6` for a CMOS input. |
+| Load current for each supply pin | Chip datasheet | Voltage drop and current density |
+| Allowed ripple and load step | Chip datasheet | Target supply impedance |
+| Capacitance at your supply voltage | Capacitor maker's curves | A ceramic part can lose more than half its value under DC voltage |
+| Package inductance per pin | Datasheet or IBIS file | Ground bounce |
+
+**Before you open a board:** fill the zones in KiCad (press **B**) and save. Unfilled zones are missing planes.
+
+## 4. The window
+
+![The main window with the demo board open](images/open.png)
+
+- **Left:** the list of analyses, the inputs for the chosen one, and **Run** (Ctrl+Enter).
+- **Centre:** the board. Switch between **3D view** and **2D view**. **Show** chooses which result is painted on it, and **Copper** shows one layer at a time.
+- **Below the board:** plots. Move the mouse over a curve to read its values.
+- **Right:** the main numbers, warnings in yellow, and tables.
+
+In 3D, drag to turn, scroll to zoom, and hold Shift while dragging to move. In 2D, scroll to zoom, and click a track to pick its net for the current analysis.
+
+### Check the stackup first
+
+Click **Stackup**. If KiCad's values don't match your board maker's sheet, change them here. The change lasts until you close the board and doesn't alter the KiCad file. To make it permanent, change it in KiCad under **Board Setup > Physical Stackup**.
+
+![The stackup window](images/stackup.png)
+
+## 5. Signals
+
+### Trace impedance
+
+Choose a layer, a trace width and the impedance you want.
+
+![Electric field around a 0.36 mm trace, and impedance against width](images/impedance.png)
+
+The top picture is the electric field around the trace. Bright means strong, and the arrows show direction. The field is strongest at the trace edges.
+
+The plots show impedance over frequency, loss over frequency, and impedance against width. Here a 0.36 mm trace is 47.6 Ω, and **Width for 50 Ω** says 0.328 mm would hit the target.
+
+If there is a ground pour beside the trace on the same layer, enter the gap. It lowers the impedance.
+
+### Wave propagation and delay
+
+Choose a net, the two pads, and the driver's rise time. Press **Play** to watch the edge travel, or drag the slider.
+
+![A signal edge travelling along CLK](images/delay.png)
+
+- **Delay** is the one-way travel time. CLK takes 371 ps for 56 mm.
+- **Needs termination above** is the length where reflections begin to matter for this rise time. If your net is longer, terminate it or slow the edge.
+- **Overshoot at load** shows ringing. Set the load impedance to `1e6` to see an unterminated input.
+
+### TDR impedance
+
+This does what a TDR instrument does: it sends a fast step and reads the impedance from the echo.
+
+![TDR of a net that crosses a slot in the ground plane](images/tdr.png)
+
+The demo net SLOT_NET crosses a 3 mm slot in the ground plane. The orange line is the impedance of each section and the blue line is what the instrument would read. The slot is really 109 Ω, but a 35 ps edge blurs it to 85 Ω. **Smallest feature this edge resolves** tells you when to expect blurring.
+
+The other tabs show S-parameters and input impedance over frequency.
+
+**How to use it:** flat is good. A bump upwards is a narrow section or a missing plane. A dip is a wide section or extra capacitance.
+
+### Crosstalk map
+
+Leave both nets on **any** to check the whole board.
+
+![Crosstalk map with DATA0 and DATA1 as the worst pair](images/crosstalk.png)
+
+Bright tracks receive the most noise from the tracks beside them. The table lists pairs from worst to best, and the plot shows the noise on the worst victim. In the demo, DATA1 puts 256 mV on DATA0.
+
+- **Near end** noise appears at the end next to the driver, and **far end** noise at the other end.
+- To reduce it, widen the gap, move the plane closer, shorten the parallel run, or slow the edge.
+- The map colours show coupling strength at each place. The table shows the noise in millivolts, which also depends on length and rise time.
+
+## 6. Power
+
+### DC drop and current density
+
+Choose the supply net and the pad that feeds it. Write each load as `PAD=AMPS`, for example `U2.8=1, U2.7=1`. Fill in the return fields as well to include the ground path.
+
+![Current density in the 3.3 V plane](images/dc.png)
+
+- The heat map shows current density. **Show** also offers voltage, for each copper layer.
+- **Supply path resistance** is the DC resistance from source to load.
+- **Total drop at the load** includes the ground side when you fill it in. Here it is 10.8 mV at 2 A.
+
+A yellow warning appears when current density passes 35 A/mm², a common guide for outer layers. Short narrow parts can go higher safely, so use it as a place to look, not as a failure.
+
+### Supply impedance and capacitors
+
+BoardWave finds the capacitors between the supply and ground, reads their values, and combines them with the planes.
+
+![Supply impedance with and without capacitors](images/pdn.png)
+
+- Keep the blue curve below the dashed **target** line. The target is allowed ripple divided by load step.
+- **Meets target up to** is the frequency where the curve first crosses it. Above roughly 50 to 100 MHz the chip's own package and die capacitance take over.
+- Try changes without editing the board. **Leave out** `C3, C6` removes parts. **Change values** `C1=1uF` replaces a value.
+- ESR and ESL come from typical values for the part size, not from your exact part.
+
+### Filter response
+
+This one doesn't need a board. Choose C, LC, or CLC (a pi filter) and enter the parts.
+
+![Filter with real parts compared with ideal parts](images/filter.png)
+
+The orange line is the textbook filter. The blue line includes the parts' stray inductance, resistance and capacitance. Above its self-resonance (20.5 MHz here), a capacitor behaves like an inductor, so more capacitance no longer helps. Lower ESL does.
+
+### Ground bounce
+
+Choose the chip, and how many outputs switch at the same moment.
+
+![Ground bounce with eight outputs switching](images/bounce.png)
+
+When outputs switch low together, their current lifts the chip's ground above the board's ground. If the peak passes 0.8 V, quiet outputs can look high to other chips. In the demo, eight outputs through two ground pins reach 1.08 V.
+
+To reduce it, add ground vias close to the pins, use slower drive settings, add series resistors, or stagger the outputs.
+
+## 7. Fields
+
+### Near field and emissions
+
+Choose a clock net, its frequency and its rise time.
+
+![Magnetic field 1 mm above the CLK net](images/nearfield.png)
+
+The map is what a near-field probe would see at the chosen height. **Show** switches between H-field and E-field. The field disappears where the track goes to an inner layer behind a plane.
+
+The plot estimates radiation at 3 m against the CISPR 32 class B limit. **It covers this net only.** Cables usually radiate more than tracks do, so being below the line doesn't mean the product will pass a lab test. Use it to compare layouts and find the worst net.
+
+### Full wave (openEMS)
+
+Choose a net. Add a second net to get crosstalk as well. BoardWave cuts out the area around them, builds the mesh, and runs openEMS.
+
+![The wave while openEMS is still running](images/live.png)
+
+**You see the wave live while it runs.** The status bar shows progress, and **Stop** ends the run early.
+
+![The finished run, with S-parameters](images/fullwave.png)
+
+When it finishes, press **Play** to replay the wave. **Save movie** writes it as an animated GIF.
+
+- **S11** is the part reflected. Below −10 dB is acceptable for most uses, and below −20 dB is good.
+- **S21** is the part that arrives. Closer to 0 dB is better.
+- **S31** and **S41** are near-end and far-end crosstalk into the second net.
+
+![Magnetic field 1 mm above the board, from openEMS](images/fullwave-nearfield.png)
+
+**Show** also offers the near E-field, the near H-field and the surface current.
+
+A run takes 10 to 25 seconds for one net on the demo board with four processor cores, and about 90 seconds for two. Time grows quickly with area, small gaps and high frequency. To shorten a run, lower **Highest frequency** or **Board around the net**.
+
+### Antenna design (openEMS)
+
+Choose **Patch**, **Dipole** or **Inverted F**, the frequency, and your board material.
+
+![Surface current on a 2.45 GHz patch antenna](images/antenna.png)
+
+- **Sizes only** gives textbook sizes at once.
+- **Simulate once** checks them.
+- **Simulate and tune** changes the length and repeats, up to three rounds.
+
+![Radiation pattern of the patch](images/antenna-pattern.png)
+
+These are the results at 2.45 GHz on 1.6 mm FR-4:
+
+| Antenna | Frequency in each round | Match | Gain | Efficiency |
+|---|---|---|---|---|
+| Patch | 2.438 GHz | −21.3 dB | 3.2 dBi | 43 % |
+| Dipole | 2.211, 2.419, 2.450 GHz | −14.9 dB | 1.8 dBi | 95 % |
+| Inverted F | 2.689, 2.536, 2.474 GHz | −24.6 dB | 2.8 dBi | 92 % |
+
+The patch loses more than half its power in the FR-4. A low-loss material fixes that.
+
+**Save footprint** writes a `.kicad_mod` file for your KiCad library. A case, a battery or a hand nearby shifts the frequency, so leave room for a matching network on the first board.
+
+## 8. Saving and exporting
+
+| Button | What you get |
+|---|---|
+| Save results | Every map and plot as an image, every curve as CSV, and a summary |
+| Save movie | The moving wave as a GIF |
+| Save footprint | The antenna as a KiCad footprint |
+| Export to Blender | The board and the current result as a 3D model, with a script that sets up materials, light and camera |
+| Export to FreeCAD | The board body as a STEP file |
+
+To render in Blender, run this in the export folder:
+
+```
+blender --python open_in_blender.py
+```
+
+![The crosstalk map rendered in Blender](images/blender.png)
+
+## 9. Worked example: a real watch board
+
+This is BEEWATCH MK2, a four-layer board with an ESP32 and a GNSS receiver.
+
+![BEEWATCH MK2 opened in BoardWave](images/watch-open.png)
+
+**Step 1, read the warnings.** BoardWave reports that the board edge isn't closed, so it uses the area around the copper. The results are not affected, but the outline should be fixed in KiCad before ordering.
+
+**Step 2, check the antenna feed.** The net from the ESP32's antenna pin (`Net-(U1-LNA_IN)`) is partly 0.16 mm wide and partly 0.508 mm wide. The file says the plane is 0.1 mm below, with εr 4.5.
+
+![Impedance of a 0.508 mm trace on the watch stackup](images/watch-impedance.png)
+
+At 0.508 mm the trace is **23.6 Ω, not 50 Ω**. The 0.16 mm part is about 47 Ω, and 0.141 mm would give 50 Ω. TDR also reports a 0.5 mm gap in the plane under this net.
+
+The net is only 5 mm long, which softens the effect. A full-wave run gives S11 of −11.7 dB and S21 of −0.41 dB at 2.45 GHz. So most of the power still gets through, but the feed adds a mismatch that the matching network has to absorb.
+
+**This depends on the 0.1 mm spacing in the file.** Ask your board maker for the real figure before changing the layout.
+
+**Step 3, check crosstalk.**
+
+![Crosstalk on the watch board](images/watch-crosstalk.png)
+
+The GNSS serial lines `RXD` and `TXD` run side by side for 24.6 mm with a 0.15 mm gap. With 0.5 ns edges the noise is about 590 mV, or 18 % of the swing. That is below what a 3.3 V input normally reacts to, and slower edges reduce it. If you revise the board, a wider gap costs nothing.
+
+## 10. Command line
+
+Every analysis also runs without the window, which is useful for scripts:
+
+```
+boardwave --list
+boardwave board.kicad_pcb --run tdr --set net=CLK --out results
+boardwave board.kicad_pcb --run dc --set net=+3V3 loads="U2.8=1, U2.7=1" --out results
+```
+
+`--list` shows each analysis and its inputs. Inputs you leave out get the same defaults as in the window.
+
+## 11. How accurate is it?
+
+BoardWave has been compared with known formulas and with openEMS. It has **not** been compared with lab measurements.
+
+| Check | Compared with | Difference |
+|---|---|---|
+| Microstrip impedance | Hammerstad's formula | within 1.5 % |
+| Stripline impedance | Exact solution | within 1.5 % |
+| DC resistance of a track, straight and diagonal | Hand calculation | within 5 % |
+| Plane resonance | Cavity formula | within 2 % |
+| Magnetic field over a plane | Image-current formula | within 8 % |
+| Far field of a short dipole | Textbook formula | 1 % |
+| Delay of RF_50R | openEMS, 325 ps | 324 ps |
+| Loss of RF_50R at 3 GHz | openEMS, −0.68 dB | −0.65 dB |
+| Far-end crosstalk at 1, 3 and 5 GHz | openEMS, −24.8, −16.7, −11.3 dB | −23.5, −15.9, −11.9 dB |
+| Near-end crosstalk, peak | openEMS, −18.3 dB | −16.3 dB |
+
+Loss agrees best at 3 GHz. At 1 GHz openEMS gives −0.59 dB against −0.26 dB, because the openEMS model fixes the dielectric loss at one frequency. Trust the fast solver for loss at low frequency.
+
+Real boards usually vary more than these differences. Board makers normally hold impedance to ±10 %.
+
+## 12. Limits
+
+- **Crosstalk map:** side-by-side tracks on one layer only. Use a full-wave run for coupling between layers. Tracks with no plane beneath get a rough estimate, and a warning says so.
+- **Full wave:** copper has no thickness in the model, and solder mask is left out.
+- **Vias:** the fast solvers use a simple model, so check nets above about 5 GHz with openEMS.
+- **Ground bounce:** a lumped circuit model that depends on the package inductance you enter.
+- **Differential pairs:** there is no differential impedance tool yet. The crosstalk and full-wave tools accept both nets.
+- **Boards without nets:** some converted boards contain copper but no net names. They open, but nets can't be analysed.
+- **KiCad versions:** the reader handles file formats from KiCad 6 to 10. The button was tested with KiCad 7's Python only. KiCad plans to replace this plugin type in version 11.
+- **FreeCAD:** the STEP file was not opened in FreeCAD itself during testing.
+- **Not a certified tool.** Don't use it as the only check for safety or for regulatory approval.
+
+## 13. Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| Planes are missing | Fill the zones in KiCad (press **B**), save, then click **Reload** |
+| "No closed board edge found" | Close the outline on Edge.Cuts in KiCad |
+| Impedance looks wrong | Click **Stackup** and compare with your board maker's sheet |
+| No path between two pads | The net may be unrouted there, or go through a resistor. Analyse each side separately. |
+| A full-wave run is very slow | Lower the highest frequency, or the board area around the net |
+| The KiCad button is missing | Start KiCad once, run `./install.sh` again, then restart KiCad |
+| openEMS doesn't build | Read `~/.local/share/boardwave/build.log`. The last lines show what failed, often a missing package. |
+| The 3D view is black | Update your graphics driver, or start with `LIBGL_ALWAYS_SOFTWARE=1 boardwave` |
+
+## 14. Licence
+
+BoardWave is free software under the GPL, version 3 or later. It uses openEMS, CSXCAD, PyVista, Matplotlib, Qt for Python, NumPy, SciPy and Shapely.

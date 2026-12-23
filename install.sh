@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Installs BoardWave for the current user on Ubuntu 24.04 / Debian 13 or newer.
+# openEMS is built from source at a fixed version. Nothing outside the home folder changes, except packages from apt.
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+dest="${BOARDWAVE_HOME:-$HOME/.local/share/boardwave}"
+bin="$HOME/.local/bin"
+project_commit=71dec6f66771743e1a4a432a59838ad2784ba504
+say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+
+if command -v apt-get >/dev/null; then
+  say "1/5  System packages (asks for your password)"
+  sudo=""; [ "$(id -u)" = 0 ] || sudo="sudo"
+  $sudo apt-get update -qq
+  $sudo apt-get install -y -qq --no-install-recommends git cmake g++ python3-venv python3-dev libhdf5-dev \
+    libboost-all-dev libcgal-dev libtinyxml-dev libvtk9-dev libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1
+else
+  echo "This is not a Debian or Ubuntu system. Install these yourself, then run again if a step fails:"
+  echo "git cmake g++ python venv + headers, HDF5, Boost, CGAL, TinyXML, VTK 9, xcb-cursor"
+fi
+
+mkdir -p "$dest" "$bin"
+if [ ! -x "$dest/openEMS/bin/openEMS" ]; then
+  say "2/5  Building openEMS (about 5 to 15 minutes)"
+  src="$dest/src"
+  [ -d "$src/.git" ] || git clone -q https://github.com/thliebig/openEMS-Project.git "$src"
+  git -C "$src" checkout -q "$project_commit"
+  git -C "$src" submodule update -q --init fparser CSXCAD openEMS
+  mkdir -p "$src/build"
+  (cd "$src/build" && cmake -DBUILD_APPCSXCAD=NO -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$dest/openEMS" .. \
+    && make -j"$(nproc)") > "$dest/build.log" 2>&1 || { tail -30 "$dest/build.log"; echo "openEMS did not build. Full log: $dest/build.log"; exit 1; }
+else
+  say "2/5  openEMS is already built"
+fi
+
+say "3/5  Python packages"
+[ -x "$dest/venv/bin/python" ] || python3 -m venv "$dest/venv"
+pip="$dest/venv/bin/pip"
+"$pip" install -q --upgrade pip setuptools cython
+"$pip" install -q "$here"
+if ! "$dest/venv/bin/python" -c "import openEMS" 2>/dev/null; then
+  export CSXCAD_INSTALL_PATH="$dest/openEMS" OPENEMS_INSTALL_PATH="$dest/openEMS" CSXCAD_NOSCM=1 OPENEMS_NOSCM=1
+  "$pip" install -q "$dest/src/CSXCAD/python"
+  "$pip" install -q --no-build-isolation "$dest/src/openEMS/python"
+fi
+
+say "4/5  Program and menu entry"
+printf '#!/bin/sh\nexec "%s/venv/bin/python" -m boardwave "$@"\n' "$dest" > "$bin/boardwave"
+chmod +x "$bin/boardwave"
+apps="$HOME/.local/share/applications"; mkdir -p "$apps"
+cp "$here/boardwave/icon.svg" "$dest/icon.svg"
+cat > "$apps/boardwave.desktop" <<D
+[Desktop Entry]
+Type=Application
+Name=BoardWave
+Comment=Signal, power and field simulation for KiCad boards
+Exec=$bin/boardwave %f
+Icon=$dest/icon.svg
+Categories=Science;Electronics;Engineering;
+Terminal=false
+D
+
+say "5/5  KiCad button"
+found=0
+for v in "$HOME/.local/share/kicad"/*/; do
+  [ -d "$v" ] || continue
+  mkdir -p "${v}scripting/plugins"
+  rm -rf "${v}scripting/plugins/boardwave"
+  cp -r "$here/kicad_plugin" "${v}scripting/plugins/boardwave"
+  echo "Added to KiCad $(basename "$v")"; found=1
+done
+[ $found = 1 ] || echo "KiCad has not been started by this user yet. Start it once, then run install.sh again to add the button."
+
+"$dest/venv/bin/python" -c "import boardwave, openEMS, CSXCAD; print('BoardWave', boardwave.__version__, 'with openEMS', openEMS.__version__)"
+echo "Start it with:  boardwave   (or: $bin/boardwave)"
+case ":$PATH:" in *":$bin:"*) ;; *) echo "Note: $bin is not on your PATH yet. Log out and in again, or use the full path.";; esac

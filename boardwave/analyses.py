@@ -1,0 +1,233 @@
+"""The list of analyses with their inputs. The app builds its forms from this, and so does the command line."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+from . import antenna, emission, fullwave, power, signal, tline
+from .board import RAIL
+from .netpath import end_pads
+
+
+@dataclass
+class Field:
+    key: str
+    label: str
+    kind: str               # net, pad, layer, number, choice, text, component, flag
+    default: object = None
+    unit: str = ""
+    choices: list = field(default_factory=list)
+    of: str = ""            # for pads: the net field they belong to
+    tip: str = ""
+
+
+@dataclass
+class Analysis:
+    key: str
+    name: str
+    group: str
+    fields: list
+    run: Callable           # (board, values, context) -> Result
+    about: str = ""
+    slow: bool = False
+    needs_board: bool = True
+
+
+@dataclass
+class Context:
+    folder: Path
+    say: Callable = lambda line: None
+
+
+def parse_loads(text):
+    """'U2.8=1.0, U2.7=0.5' -> {'U2.8': 1.0, 'U2.7': 0.5}"""
+    out = {}
+    for part in re.split(r"[,;\s]+", text.strip()):
+        if not part:
+            continue
+        if "=" not in part:
+            raise ValueError(f"Write loads as PAD=AMPS, for example U2.8=0.5. Could not read '{part}'")
+        k, v = part.split("=", 1)
+        try:
+            out[k] = float(v)
+        except ValueError:
+            raise ValueError(f"'{v}' is not a current in amps") from None
+    return out
+
+
+def num(key, label, default, unit="", tip=""):
+    return Field(key, label, "number", default, unit, tip=tip)
+
+
+NET = Field("net", "Net", "net", tip="Click a track in the 2D view to pick its net")
+ENDS = [Field("start", "From pad", "pad", of="net"), Field("end", "To pad", "pad", of="net")]
+RISE = num("rise", "Rise time", 0.5, "ns", "10 to 90 %, from the driver datasheet")
+SWING = num("swing", "Signal swing", 3.3, "V")
+TERM = [num("zs", "Driver impedance", 50, "Ω"), num("zl", "Load impedance", 50, "Ω", "Use 1e6 for a high-impedance input")]
+
+
+def _dc(b, v, c):
+    loads = parse_loads(v["loads"])
+    ret = parse_loads(v["ret_loads"]) if v["ret_loads"].strip() else None
+    return power.dc_drop(b, v["net"], v["start"], loads, v["volts"], v["ground"] if ret else None,
+                         v["ret_source"] or None, ret, v["temp"])
+
+
+def _pad_xy(b, name):
+    p = b.find_pad(name)
+    return p.x, p.y
+
+
+def _pdn(b, v, c):
+    caps = power.find_capacitors(b, v["net"], v["ground"])
+    off = {r.strip() for r in v["skip"].split(",") if r.strip()}
+    for q in caps:
+        q["on"] = q["ref"] not in off
+    for ref, val in re.findall(r"(\w+)=([\w.µ]+)", v["change"]):
+        for q in caps:
+            if q["ref"] == ref:
+                q["C"] = power.parse_value(val) or q["C"]
+    return power.pdn(b, v["net"], v["ground"], _pad_xy(b, v["end"]), _pad_xy(b, v["start"]), caps,
+                     v["volts"], v["ripple"] / 100, v["step"])
+
+
+def _full(b, v, c):
+    nets = [(v["net"], v["start"], v["end"])]
+    if v["net2"]:
+        nets.append((v["net2"], *end_pads(b, v["net2"])))
+    return fullwave.run_board(b, nets, c.folder, c.say, fmax=v["fmax"] * 1e9, f_show=v["fshow"] * 1e9,
+                              margin=v["margin"], near_height=v["height"])
+
+
+def _ant(b, v, c):
+    kw = dict(er=v["er"], h=v["h"], tand=v["tand"])
+    if v["mode"] == "Sizes only":
+        a = antenna.design(v["kind"], v["f0"] * 1e9, **kw)
+        from .result import Result
+        return Result(f"{a.kind} antenna", [(k, f"{x:.2f} mm") for k, x in a.dims.items()],
+                      warnings=[a.note, "These are textbook sizes. Run the simulation before you order boards."],
+                      data={"antenna": a})
+    return antenna.tune(v["kind"], v["f0"] * 1e9, c.folder, c.say, rounds=3 if v["mode"] == "Simulate and tune" else 1, **kw)[1]
+
+
+ALL = [
+    Analysis("impedance", "Trace impedance", "Signals",
+             [Field("layer", "Layer", "layer"), num("width", "Trace width", 0.2, "mm"),
+              num("target", "Wanted impedance", 50, "Ω"), num("fmax", "Up to", 6, "GHz"),
+              num("gap", "Gap to ground beside it", 0, "mm", "0 when there is no copper pour next to the trace")],
+             lambda b, v, c: tline.impedance_report(b, v["layer"], v["width"], v["fmax"] * 1e9, v["target"], v["gap"] or None),
+             "Impedance and loss over frequency for a trace width, with its electric field."),
+    Analysis("delay", "Wave propagation and delay", "Signals", [NET, *ENDS, RISE, SWING, *TERM],
+             lambda b, v, c: signal.propagation(b, v["net"], v["start"], v["end"], v["rise"] * 1e-9, v["swing"], v["zs"], v["zl"]),
+             "An edge travelling along the net, with reflections."),
+    Analysis("tdr", "TDR impedance", "Signals",
+             [NET, *ENDS, num("rise", "Step edge", 35, "ps", "Shorter edges resolve smaller features"),
+              num("zref", "Instrument impedance", 50, "Ω"), num("zl", "Load impedance", 50, "Ω")],
+             lambda b, v, c: signal.tdr(b, v["net"], v["start"], v["end"], v["rise"] * 1e-12, v["zref"], v["zl"]),
+             "Impedance at each point along the net, plus S-parameters."),
+    Analysis("crosstalk", "Crosstalk map", "Signals",
+             [Field("aggressor", "Aggressor", "net", "", choices=["any"]), Field("victim", "Victim", "net", "", choices=["any"]), RISE, SWING],
+             lambda b, v, c: signal.crosstalk(b, v["aggressor"] or None, v["victim"] or None, v["rise"] * 1e-9, v["swing"]),
+             "Coupling between parallel tracks. Leave both nets on 'any' to check the whole board."),
+    Analysis("dc", "DC drop and current density", "Power",
+             [Field("net", "Supply net", "net"), Field("start", "Source pad", "pad", of="net"),
+              Field("loads", "Loads", "text", "", tip="PAD=AMPS, for example U2.8=0.5, U2.7=0.5"),
+              num("volts", "Supply voltage", 3.3, "V"), num("temp", "Copper temperature", 25, "°C"),
+              Field("ground", "Return net", "net"), Field("ret_source", "Return source pad", "pad", of="ground"),
+              Field("ret_loads", "Return loads", "text", "", tip="Leave empty to skip the return path")],
+             _dc, "Voltage and current density on every copper layer, with the resistance of the path."),
+    Analysis("pdn", "Supply impedance and capacitors", "Power",
+             [Field("net", "Supply net", "net"), Field("ground", "Ground net", "net"),
+              Field("start", "Regulator pad", "pad", of="net"), Field("end", "Load pad", "pad", of="net"),
+              num("volts", "Supply voltage", 3.3, "V"), num("ripple", "Allowed ripple", 5, "%"),
+              num("step", "Load step", 1, "A"), Field("skip", "Leave out", "text", "", tip="Capacitors to remove, for example C3, C6"),
+              Field("change", "Change values", "text", "", tip="For example C1=1uF, C4=22uF")],
+             _pdn, "Impedance the load sees, with every capacitor on the board and the planes."),
+    Analysis("filter", "Filter response", "Power",
+             [Field("kind", "Type", "choice", "CLC", choices=["C", "LC", "CLC"]), num("C", "Capacitance", 100, "nF"),
+              num("L", "Inductance", 1, "µH"), num("esr", "Capacitor ESR", 20, "mΩ"), num("esl", "Capacitor ESL", 0.6, "nH"),
+              num("dcr", "Inductor resistance", 0.1, "Ω"), num("cpar", "Inductor stray capacitance", 2, "pF"),
+              num("rs", "Source impedance", 50, "Ω"), num("rl", "Load impedance", 50, "Ω")],
+             lambda b, v, c: power.filter_response(v["kind"], v["C"] * 1e-9, v["L"] * 1e-6, v["esr"] * 1e-3, v["esl"] * 1e-9,
+                                                   v["dcr"], v["cpar"] * 1e-12, v["rs"], v["rl"]),
+             "Attenuation of a filter with real part parasitics.", needs_board=False),
+    Analysis("bounce", "Ground bounce", "Power",
+             [Field("component", "Chip", "component"), Field("ground", "Ground net", "net"),
+              num("outputs", "Outputs switching together", 8), num("load", "Load per output", 15, "pF"),
+              num("volts", "Supply voltage", 3.3, "V"), num("ron", "Output resistance", 25, "Ω"),
+              num("rise", "Edge time", 1, "ns"), num("lpkg", "Package inductance per pin", 3, "nH")],
+             lambda b, v, c: power.ground_bounce(b, v["component"], v["ground"], int(v["outputs"]), v["load"] * 1e-12, v["volts"],
+                                                 v["ron"], v["rise"] * 1e-9, v["lpkg"] * 1e-9),
+             "How far the chip's ground lifts when many outputs switch low together."),
+    Analysis("nearfield", "Near field and emissions", "Fields",
+             [NET, *ENDS, num("clock", "Clock frequency", 50, "MHz"), num("rise", "Rise time", 1, "ns"), SWING,
+              num("zs", "Driver impedance", 50, "Ω"), num("zl", "Load impedance", 1e6, "Ω"),
+              num("height", "Height above board", 1, "mm"), num("freq", "Frequency to show", 0, "MHz", "0 picks the one closest to the limit")],
+             lambda b, v, c: emission.near_field(b, v["net"], v["start"], v["end"], v["freq"] * 1e6 or None, v["clock"] * 1e6,
+                                                 v["rise"] * 1e-9, v["swing"], v["zs"], v["zl"], v["height"]),
+             "E-field and H-field above a clock net, and its radiated estimate against CISPR 32."),
+    Analysis("fullwave", "Full wave (openEMS)", "Fields",
+             [NET, *ENDS, Field("net2", "Second net", "net", "", choices=["none"], tip="Adds crosstalk ports"),
+              num("fmax", "Highest frequency", 6, "GHz"), num("fshow", "Field maps at", 3, "GHz"),
+              num("height", "Near-field height", 1, "mm"), num("margin", "Board around the net", 5, "mm")],
+             _full, "Maxwell's equations on the area around the net. The wave shows live while it runs.", slow=True),
+    Analysis("antenna", "Antenna design (openEMS)", "Fields",
+             [Field("kind", "Type", "choice", "Patch", choices=list(antenna.KINDS)), num("f0", "Frequency", 2.45, "GHz"),
+              num("er", "Board εr", 4.3), num("h", "Board thickness", 1.6, "mm"), num("tand", "Loss tangent", 0.02),
+              Field("mode", "Do", "choice", "Simulate and tune", choices=["Sizes only", "Simulate once", "Simulate and tune"])],
+             _ant, "Sizes, match, gain and pattern, then a KiCad footprint.", slow=True, needs_board=False),
+]
+BY_KEY = {a.key: a for a in ALL}
+
+
+def defaults(a: Analysis, board):
+    """Sensible starting values taken from the board."""
+    out = {}
+    sig = board.signal_nets() if board else []
+    gnd = board.guess_ground() if board else ""
+    supply = ""
+    if board:
+        rails = [n for n in board.nets if n != gnd and RAIL.search(n)]
+        rails = [n for n in rails if n in board.plane_nets] or rails or [n for n in board.plane_nets if n != gnd]
+        supply = max(rails, key=lambda n: len(board.pads_of(n)), default="")
+    for f in a.fields:
+        v = f.default
+        if board and f.kind == "net" and v is None:
+            v = gnd if f.key == "ground" else supply if a.group == "Power" else next(
+                (n for n in sig if len(board.pads_of(n)) >= 2), "")
+        elif board and f.kind == "layer":
+            v = board.copper[0].name
+        elif board and f.kind == "component":
+            on = [c for c in board.components if any(p.net == gnd for p in c.pads)]
+            v = max(on, key=lambda c: len(c.pads)).ref if on else ""
+        out[f.key] = v
+    if board:
+        for f in a.fields:
+            if f.kind == "pad" and out.get(f.of):
+                try:
+                    out[f.key] = pad_default(board, a, f, out[f.of])
+                except ValueError:
+                    out[f.key] = ""
+        if a.key == "dc" and out.get("net"):
+            load = pad_default(board, a, Field("end", "", "pad"), out["net"])
+            out["loads"] = f"{load}=0.5" if load and load != out["start"] else ""
+    return {k: "" if v is None else v for k, v in out.items()}
+
+
+def pad_default(board, a, f, net):
+    pads = board.pads_of(net)
+    if not pads:
+        return ""
+    if a.group == "Power":
+        # the usual sources: a connector for an input rail, else the inductor or the regulator
+        first = ("J", "P") if re.search("vin|vbus|vbat", net, re.I) else ("L", "U")
+        rank = lambda p: next((i for i, r in enumerate(first) if p.ref.startswith(r)), 9)
+        big = sorted(pads, key=lambda p: (rank(p), -p.shape.area, p.name))
+        if f.key == "end":
+            chips = [p for p in pads if p.ref.startswith(("U", "IC"))]
+            far = max(chips or pads, key=lambda p: (p.x - big[0].x) ** 2 + (p.y - big[0].y) ** 2)
+            return far.name
+        return big[0].name
+    return end_pads(board, net)[0 if f.key == "start" else 1]
