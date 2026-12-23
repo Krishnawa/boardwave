@@ -12,7 +12,7 @@ It covers trace impedance, delay, TDR, crosstalk, DC drop and current density, s
 
 ## Install and run
 
-    git clone https://github.com/Krishnawa/boardwave.git
+    git clone --depth 1 https://github.com/Krishnawa/boardwave.git
     cd boardwave
     ./install.sh                             # Ubuntu 24.04 or similar, builds openEMS (5 to 15 minutes)
     boardwave examples/demo_board.kicad_pcb  # open the demo board
