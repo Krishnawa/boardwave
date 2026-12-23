@@ -6,7 +6,11 @@ Signal, power and field simulation for KiCad boards, in 3D and 2D, on Linux. It 
 
 ![A wave moving along two coupled tracks, simulated with openEMS](docs/images/wave.gif)
 
-It covers trace impedance, delay, TDR, crosstalk, DC drop and current density, supply impedance and capacitors, filters, ground bounce, near field and emissions, live full-wave runs, and antenna design.
+It covers trace impedance (live, while you change the size), delay, TDR, reflections, crosstalk, DC drop and current density, supply impedance and capacitors, filters with common mode chokes, ground bounce, heat, near field and emissions, live full-wave runs, and antenna design.
+
+Every result can be exported to Blender as an animation, in a realistic and a futuristic look.
+
+![A reflection on the demo board, rendered in Blender in both looks](docs/images/blender.png)
 
 ![Crosstalk map of the demo board](docs/images/crosstalk.png)
 
@@ -19,7 +23,9 @@ It covers trace impedance, delay, TDR, crosstalk, DC drop and current density, s
     boardwave --list                         # every analysis and its inputs, for use without the window
     ./uninstall.sh
 
-The user manual covers the inputs, how to read each result, accuracy and limits: [read it here](docs/manual.md) or as a [PDF](docs/BoardWave-manual.pdf). The [plan](docs/plan.md) lists what comes next. There are also [tutorial videos](docs/videos/README.md) for every tool.
+To update later: `git pull`, then `./install.sh` again. It skips openEMS and asks for no password.
+
+The user manual covers the inputs, how to read each result, accuracy and limits: [read it here](docs/manual.md) or as a [PDF](docs/BoardWave-manual.pdf). The [plan](docs/plan.md) lists what comes next. [KiCad fields](docs/kicad-fields.md) lists the part data BoardWave reads from your project. There are also [tutorial videos](docs/videos/README.md) for every tool.
 
 Results have been checked against known formulas and openEMS, not against lab measurements.
 

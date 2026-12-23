@@ -28,7 +28,7 @@ def _heights(board):
 
 
 def board_model(board: Board, nets, fmax=6e9, f_show=None, margin=5.0, near_height=1.0, r_port=50.0,
-                end_db=35.0, detail=4) -> Model:
+                end_db=35.0, detail=4, r_load=None) -> Model:
     """nets: [net] or [(net, start pad, end pad)]. The first net is driven at its start pad."""
     paths = []
     for n in nets:
@@ -93,7 +93,7 @@ def board_model(board: Board, nets, fmax=6e9, f_show=None, margin=5.0, near_heig
             fx.append((x, s.width / 2)); fy.append((y, s.width / 2))
             pad = path.start if end == 0 else path.end
             ports.append({"start": [x - half[0], y - half[1], zs[ref[1]]], "stop": [x + half[0], y + half[1], zs[s.layer]],
-                          "R": r_port, "excite": k == 0 and end == 0, "label": f"{path.net} {pad}"})
+                          "R": r_load if r_load and end else r_port, "excite": k == 0 and end == 0, "label": f"{path.net} {pad}"})
     used = {s.layer for p in paths for s in p.sections}
     for z0, z1, *_ in blocks:
         thin = any(abs(zs[l] - z) < 1e-6 for l in used for z in (z0, z1)) and z1 - z0 < 0.6

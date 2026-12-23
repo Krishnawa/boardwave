@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import antenna, emission, fullwave, power, signal, tline
+from . import antenna, emission, filters, fullwave, live, power, signal, thermal, tline
 from .board import RAIL
 from .netpath import end_pads
 
@@ -15,7 +15,7 @@ from .netpath import end_pads
 class Field:
     key: str
     label: str
-    kind: str               # net, pad, layer, number, choice, text, component, flag
+    kind: str               # net, pad, anypad, layer, number, choice, text, component, place
     default: object = None
     unit: str = ""
     choices: list = field(default_factory=list)
@@ -48,13 +48,21 @@ def parse_loads(text):
         if not part:
             continue
         if "=" not in part:
-            raise ValueError(f"Write loads as PAD=AMPS, for example U2.8=0.5. Could not read '{part}'")
+            raise ValueError(f"Write it as NAME=NUMBER, for example U2.8=0.5. Could not read '{part}'")
         k, v = part.split("=", 1)
         try:
             out[k] = float(v)
         except ValueError:
-            raise ValueError(f"'{v}' is not a current in amps") from None
+            raise ValueError(f"'{v}' is not a number") from None
     return out
+
+
+def parse_places(text):
+    """'12.5,30 14,31' -> [(12.5, -30.0), (14.0, -31.0)]. Typed as KiCad shows them, returned with y up."""
+    nums = re.findall(r"-?\d+(?:\.\d+)?", text)
+    if len(nums) % 2:
+        raise ValueError(f"Write places as x,y pairs in mm, for example 12.5,30. Could not read '{text}'")
+    return [(float(x), -float(y)) for x, y in zip(nums[::2], nums[1::2])]
 
 
 def num(key, label, default, unit="", tip=""):
@@ -119,6 +127,12 @@ ALL = [
               num("gap", "Gap to ground beside it", 0, "mm", "0 when there is no copper pour next to the trace")],
              lambda b, v, c: tline.impedance_report(b, v["layer"], v["width"], v["fmax"] * 1e9, v["target"], v["gap"] or None),
              "Impedance and loss over frequency for a trace width, with its electric field."),
+    Analysis("live", "Live trace impedance", "Signals",
+             [NET, *ENDS, num("target", "Wanted impedance", 50, "Ω"),
+              num("width", "Try width", 0, "mm", "Trace width. Starts at the one on the board"), num("gap", "Try gap", 0, "mm", "Gap to the ground copper beside the trace"),
+              num("height", "Try height", 0, "mm", "Height above the reference plane")],
+             lambda b, v, c: live.live_impedance(b, v["net"], v["start"], v["end"], v["width"], v["gap"], v["height"], v["target"]),
+             "A real trace coloured by its impedance, with its electric field. Move the sliders to try other sizes."),
     Analysis("delay", "Wave propagation and delay", "Signals", [NET, *ENDS, RISE, SWING, *TERM],
              lambda b, v, c: signal.propagation(b, v["net"], v["start"], v["end"], v["rise"] * 1e-9, v["swing"], v["zs"], v["zl"]),
              "An edge travelling along the net, with reflections."),
@@ -127,6 +141,11 @@ ALL = [
               num("zref", "Instrument impedance", 50, "Ω"), num("zl", "Load impedance", 50, "Ω")],
              lambda b, v, c: signal.tdr(b, v["net"], v["start"], v["end"], v["rise"] * 1e-12, v["zref"], v["zl"]),
              "Impedance at each point along the net, plus S-parameters."),
+    Analysis("reflect", "Reflections (openEMS)", "Signals",
+             [NET, *ENDS, num("zs", "Driver impedance", 50, "Ω"), num("zl", "Load impedance", 1e6, "Ω", "1e6 is an input pin, 50 a matched end"),
+              num("fmax", "Highest frequency", 6, "GHz"), num("margin", "Board around the net", 4, "mm")],
+             lambda b, v, c: live.reflections(b, v["net"], v["start"], v["end"], c.folder, c.say, v["zs"], v["zl"], v["fmax"] * 1e9, v["margin"]),
+             "Watch the wave run along a trace and bounce back, and see where and why it does.", slow=True),
     Analysis("crosstalk", "Crosstalk map", "Signals",
              [Field("aggressor", "Aggressor", "net", "", choices=["any"]), Field("victim", "Victim", "net", "", choices=["any"]), RISE, SWING],
              lambda b, v, c: signal.crosstalk(b, v["aggressor"] or None, v["victim"] or None, v["rise"] * 1e-9, v["swing"]),
@@ -145,7 +164,14 @@ ALL = [
               num("step", "Load step", 1, "A"), Field("skip", "Leave out", "text", "", tip="Capacitors to remove, for example C3, C6"),
               Field("change", "Change values", "text", "", tip="For example C1=1uF, C4=22uF")],
              _pdn, "Impedance the load sees, with every capacitor on the board and the planes."),
-    Analysis("filter", "Filter response", "Power",
+    Analysis("boardfilter", "Filter on the board", "Power",
+             [Field("start", "Power comes in at", "anypad"), Field("ret1", "Its return pad", "anypad", "", choices=["auto"]),
+              Field("end", "Power is used at", "anypad"), Field("ret2", "Its return pad", "anypad", "", choices=["auto"]),
+              num("rs", "Source impedance", 50, "Ω", "50 is the usual test value. A real supply is lower"), num("rl", "Load impedance", 50, "Ω"),
+              Field("change", "Try values", "text", "", tip="For example C1=1uF LF1.Lcm=1000 LF1.K=0.996")],
+             lambda b, v, c: filters.board_filter(b, v["start"], v["end"], v["ret1"] or None, v["ret2"] or None, v["rs"], v["rl"], values=v["change"]),
+             "Attenuation of the real filter between two pads: its parts, tracks and vias. A choke gets a common mode graph as well."),
+    Analysis("filter", "Filter calculator", "Power",
              [Field("kind", "Type", "choice", "CLC", choices=["C", "LC", "CLC"]), num("C", "Capacitance", 100, "nF"),
               num("L", "Inductance", 1, "µH"), num("esr", "Capacitor ESR", 20, "mΩ"), num("esl", "Capacitor ESL", 0.6, "nH"),
               num("dcr", "Inductor resistance", 0.1, "Ω"), num("cpar", "Inductor stray capacitance", 2, "pF"),
@@ -157,10 +183,17 @@ ALL = [
              [Field("component", "Chip", "component"), Field("ground", "Ground net", "net"),
               num("outputs", "Outputs switching together", 8), num("load", "Load per output", 15, "pF"),
               num("volts", "Supply voltage", 3.3, "V"), num("ron", "Output resistance", 25, "Ω"),
-              num("rise", "Edge time", 1, "ns"), num("lpkg", "Package inductance per pin", 3, "nH")],
+              num("rise", "Edge time", 1, "ns"), num("lpkg", "Package inductance per pin", 3, "nH"),
+              Field("extra", "Try more vias at", "place", "", tip="Places as x,y in mm. Press the pick button and click the board to add one")],
              lambda b, v, c: power.ground_bounce(b, v["component"], v["ground"], int(v["outputs"]), v["load"] * 1e-12, v["volts"],
-                                                 v["ron"], v["rise"] * 1e-9, v["lpkg"] * 1e-9),
-             "How far the chip's ground lifts when many outputs switch low together."),
+                                                 v["ron"], v["rise"] * 1e-9, v["lpkg"] * 1e-9,
+                                                 parse_places(v["extra"])),
+             "How far the chip's ground lifts when many outputs switch low together. Try an extra via to see it improve."),
+    Analysis("thermal", "Heat and temperature", "Power",
+             [num("ambient", "Air temperature", 25, "°C"), Field("air", "Cooling", "choice", "Still air", choices=list(thermal.AIR)),
+              Field("heat", "Heat by hand", "text", "", tip="PART=WATTS, for example U1=0.5, Q1=1.2. Wins over the part data")],
+             lambda b, v, c: thermal.thermal(b, v["ambient"], v["air"], parse_loads(v["heat"])),
+             "How heat spreads from the parts through the copper, and how hot each part gets. Uses the part data."),
     Analysis("nearfield", "Near field and emissions", "Fields",
              [NET, *ENDS, num("clock", "Clock frequency", 50, "MHz"), num("rise", "Rise time", 1, "ns"), SWING,
               num("zs", "Driver impedance", 50, "Ω"), num("zl", "Load impedance", 1e6, "Ω"),
@@ -204,6 +237,8 @@ def defaults(a: Analysis, board):
             v = max(on, key=lambda c: len(c.pads)).ref if on else ""
         out[f.key] = v
     if board:
+        if a.key == "boardfilter":
+            out["start"], out["end"] = filters.default_ends(board)
         for f in a.fields:
             if f.kind == "pad" and out.get(f.of):
                 try:

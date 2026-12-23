@@ -24,12 +24,13 @@ class MapLayer:
     unit: str
     x: np.ndarray           # cell centres, mm
     y: np.ndarray
-    values: np.ndarray      # [iy, ix], nan where there is nothing to show
+    values: np.ndarray      # [iy, ix], or [frames, iy, ix]; nan where there is nothing to show
     z: float = 0.0          # height in mm, for the 3D view
     cmap: str = "viridis"
     log: bool = False
     vmin: float | None = None
     vmax: float | None = None
+    labels: list | None = None  # one per frame, for example "t = 2 min"
 
 
 @dataclass
@@ -45,6 +46,22 @@ class LineMap:
     cmap: str = "viridis"
     vmin: float | None = None
     vmax: float | None = None
+    labels: list | None = None
+
+
+@dataclass
+class PathMap:
+    """Current paths in 3D: tracks, via barrels and parts, coloured by a value."""
+    title: str
+    unit: str
+    points: np.ndarray      # [n, 2, 3] in mm
+    values: np.ndarray      # [n], or [frames, n]
+    radius: np.ndarray      # [n] mm
+    labels: list | None = None
+    cmap: str = "inferno"
+    vmin: float | None = None
+    vmax: float | None = None
+    marks: list = field(default_factory=list)    # (x, y, text)
 
 
 @dataclass
@@ -75,14 +92,47 @@ class Section:
 
 
 @dataclass
+class SliceMap:
+    """The field around a routed trace: a cut that can be moved along it."""
+    title: str
+    unit: str
+    sections: list          # the different Section objects
+    which: np.ndarray       # [frames] index into sections
+    centre: np.ndarray      # [frames, 2] mm, where the cut crosses the trace
+    across: np.ndarray      # [frames, 2] unit vector pointing across the trace
+    labels: list
+    start: int = 0          # frame to show first
+    cmap: str = "inferno"
+
+
+@dataclass
 class Result:
     name: str
     summary: list = field(default_factory=list)  # (label, value) text pairs
     table: tuple | None = None                   # (header, rows)
     plots: list = field(default_factory=list)
-    maps: list = field(default_factory=list)     # MapLayer, LineMap, FieldMovie, Section
+    maps: list = field(default_factory=list)     # any of the map classes above
     warnings: list = field(default_factory=list)
     data: dict = field(default_factory=dict)     # raw values for scripts and tests
+
+
+def frame_count(m):
+    """How many steps a map can be played through. 1 for a still picture."""
+    if isinstance(m, FieldMovie):
+        return len(m.frames)
+    if isinstance(m, SliceMap):
+        return len(m.which)
+    still = {MapLayer: 2, LineMap: 1, PathMap: 1}.get(type(m))
+    return len(m.values) if still and m.values.ndim > still else 1
+
+
+def frame_label(m, k):
+    """What the step stands for: a time, a frequency or a place."""
+    k = min(k, frame_count(m) - 1)
+    if getattr(m, "labels", None):
+        return m.labels[k]
+    t = getattr(m, "times", None)
+    return f"t = {t[k] * 1e12:.0f} ps" if t is not None and t[-1] > 0 else ""
 
 
 def eng(v, unit="", digits=3):

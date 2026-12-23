@@ -1,19 +1,23 @@
 # BoardWave user manual
 
-BoardWave 0.1.0 for Linux. It opens a KiCad board and shows how signals, power and fields behave on it, in 3D and 2D. All screenshots come from the program itself, running the demo board in `examples/` unless the text says otherwise.
+BoardWave 0.2.0 for Linux. It opens a KiCad board and shows how signals, power and fields behave on it, in 3D and 2D. All screenshots come from the program itself, running the demo board in `examples/` unless the text says otherwise.
 
 ## 1. What it does
 
 | You want to see | Open this analysis | Solver | Typical time |
 |---|---|---|---|
 | Trace impedance over frequency, microstrip electric field | Trace impedance | Fast | 1 s |
+| A real trace's impedance, live while you change its size | Live trace impedance | Fast | under 1 s |
 | Wave propagation and delay | Wave propagation and delay | Fast | 1 s |
+| Where and why a signal reflects | Reflections (openEMS) | openEMS | 20 s and up |
 | Impedance along a net | TDR impedance | Fast | 1 s |
 | Crosstalk heat map | Crosstalk map | Fast | 1 to 25 s |
 | Voltage drop, current density, DC resistance | DC drop and current density | Fast | a few s |
 | Supply impedance and decoupling capacitors | Supply impedance and capacitors | Fast | a few s |
-| Filter capacitor behaviour | Filter response | Fast | instant |
+| The real filter on your board, with common mode chokes | Filter on the board | Fast | 1 s |
+| Filter capacitor behaviour, without a board | Filter calculator | Fast | instant |
 | Ground bounce | Ground bounce | Fast | instant |
+| Heat map and part temperatures | Heat and temperature | Fast | 1 s |
 | Near-field E and H, radiated emission estimate | Near field and emissions | Fast | a few s |
 | Real-time wave, S-parameters, E-field, H-field | Full wave (openEMS) | openEMS | 10 s to several minutes |
 | Antenna size, match, gain and pattern | Antenna design (openEMS) | openEMS | 1 to 4 minutes |
@@ -25,16 +29,20 @@ The **fast** solvers use formulas and field solves on the board's cross-section 
 You need Ubuntu 24.04, or a similar Debian-based system, about 3 GB of free disk space and an internet connection.
 
 ```
-tar xf boardwave-0.1.0.tar.gz
-cd boardwave-0.1.0
+tar xf boardwave-0.2.0.tar.gz
+cd boardwave-0.2.0
 ./install.sh
 ```
 
 The script asks for your password once, to install system packages. It then builds openEMS, which takes 5 to 15 minutes. Everything else goes into your home folder. Start the program with `boardwave`, or from the applications menu.
 
+To update an installed copy, get the new version and run `./install.sh` again. openEMS is already built, so this takes about a minute and asks for no password.
+
 To remove it, run `./uninstall.sh`.
 
 **KiCad button.** The installer adds a BoardWave button to every KiCad version you have already started. If KiCad was new, start it once and run `install.sh` again. In the PCB editor, choose **Tools > External Plugins > BoardWave**. The button hands over a copy of the board, so your project file is never changed.
+
+KiCad from Flathub works too. It runs in a sandbox and can't start other programs, so the installer adds a small user service, `boardwave-kicad`. It watches one folder, `~/.cache/boardwave/requests`, and opens the board when the button puts a request there.
 
 **You don't need the button.** BoardWave opens `.kicad_pcb` files directly.
 
@@ -51,6 +59,8 @@ BoardWave reads tracks, vias, zones, pads and the stackup from the KiCad file. T
 | Allowed ripple and load step | Chip datasheet | Target supply impedance |
 | Capacitance at your supply voltage | Capacitor maker's curves | A ceramic part can lose more than half its value under DC voltage |
 | Package inductance per pin | Datasheet or IBIS file | Ground bounce |
+| Current, on-resistance and thermal resistance of parts | Datasheets, typed in **Part data** or as KiCad fields | Heat map |
+| Leakage or coupling of a common mode choke | Choke datasheet | Filter on the board |
 
 **Before you open a board:** fill the zones in KiCad (press **B**) and save. Unfilled zones are missing planes.
 
@@ -63,7 +73,25 @@ BoardWave reads tracks, vias, zones, pads and the stackup from the KiCad file. T
 - **Below the board:** plots. Move the mouse over a curve to read its values.
 - **Right:** the main numbers, warnings in yellow, and tables.
 
-In 3D, drag to turn, scroll to zoom, and hold Shift while dragging to move. In 2D, scroll to zoom, and click a track to pick its net for the current analysis.
+The board always opens centred, wherever it sits on KiCad's sheet. In 3D, drag to turn it about its own middle, scroll to zoom, and hold Shift while dragging to move. In 2D, scroll to zoom. **Fit** (F) centres the board again.
+
+### Pick on the board
+
+Every net, pad and part box has a small eyedropper beside it. Press it, then click a trace, pad or part in the 2D or 3D view. It is selected in the box. If you click a pad on another net, the net box follows. Press Esc to cancel.
+
+### Part data
+
+**Part data** lists every part, its type and what BoardWave knows about it.
+
+![The Part data window](images/part-data.png)
+
+- Plain values come from KiCad. **Yellow** values are guesses from the package, value or net names. **Red** ones are missing, and only you can fill them in.
+- Double-click a value to change it. Identical parts are filled together unless you untick that.
+- **My prefixes** is for your own designators, for example `LF` for a common mode choke. A `BW_Type` field on a part always wins.
+- **Use these values** keeps them for this session. **Save to KiCad files** writes them into the project and backs up the old files first. Close the file in KiCad before you do this.
+- Saving to the **schematic** is the normal way. Then run **Update PCB from Schematic** (F8) in KiCad. If you save to the **board file** instead, run **Update Schematic from PCB** and tick *Other fields*.
+
+You can also add the fields in KiCad yourself. [This page](kicad-fields.md) lists every name.
 
 ### Check the stackup first
 
@@ -84,6 +112,16 @@ The top picture is the electric field around the trace. Bright means strong, and
 The plots show impedance over frequency, loss over frequency, and impedance against width. Here a 0.36 mm trace is 47.6 Ω, and **Width for 50 Ω** says 0.328 mm would hit the target.
 
 If there is a ground pour beside the trace on the same layer, enter the gap. It lowers the impedance.
+
+### Live trace impedance
+
+Pick a real trace and press **Run**. The trace is coloured by its impedance along its length.
+
+![The electric field cut moving along CLK](images/trace-live.png)
+
+- Move **Try width**, **Try gap** and **Try height**. The impedance, field and plots change as you drag. They start at the sizes on the board, and **Back to the board's sizes** returns there.
+- Choose **Electric field around…** under **Show** to see the field around the trace. Drag the slider to move the cut along it. The 2D view shows the same cut with arrows.
+- Your board file is never changed. When you like a size, make the change in KiCad.
 
 ### Wave propagation and delay
 
@@ -106,6 +144,16 @@ The demo net SLOT_NET crosses a 3 mm slot in the ground plane. The orange line i
 The other tabs show S-parameters and input impedance over frequency.
 
 **How to use it:** flat is good. A bump upwards is a narrow section or a missing plane. A dip is a wide section or extra capacitance.
+
+### Reflections (openEMS)
+
+openEMS sends a pulse down the trace, and you watch it bounce.
+
+![A pulse meeting a gap in the ground plane](images/reflect.png)
+
+- The table lists each place that reflects, how much, and why: a missing plane, a change of width, a via, or the load.
+- **Where the signal reflects** under **Show** marks the same places on the board.
+- The plot shows the echo against distance, from openEMS and from the fast line model. Places closer together than the distance in the yellow note blur into one bump.
 
 ### Crosstalk map
 
@@ -144,7 +192,18 @@ BoardWave finds the capacitors between the supply and ground, reads their values
 - Try changes without editing the board. **Leave out** `C3, C6` removes parts. **Change values** `C1=1uF` replaces a value.
 - ESR and ESL come from typical values for the part size, not from your exact part.
 
-### Filter response
+### Filter on the board
+
+Pick the pad where power comes in and the pad where it is used. BoardWave follows the parts between them and adds the inductance of the tracks and vias.
+
+- The map shows how much noise is left at each place, as the frequency rises.
+- With a common mode choke you get two graphs, **common mode** and **differential**.
+- A choke needs `BW_Lcm`, and either `BW_Lleak` or `BW_K`. BoardWave asks for them and does not guess, because the differential result depends on them completely. You can also name the maker's S-parameter file in `BW_SParam`.
+- **Try values** tests a change, for example `C1=1uF LF1.Lcm=1000`.
+
+It stops at chips and transistors. Core loss and noise that jumps past the filter through the air are not included.
+
+### Filter calculator
 
 This one doesn't need a board. Choose C, LC, or CLC (a pi filter) and enter the parts.
 
@@ -160,7 +219,20 @@ Choose the chip, and how many outputs switch at the same moment.
 
 When outputs switch low together, their current lifts the chip's ground above the board's ground. If the peak passes 0.8 V, quiet outputs can look high to other chips. In the demo, eight outputs through two ground pins reach 1.08 V.
 
+The chip's ground pins, their tracks and vias light up as the ground lifts. To see what another via would do, press the eyedropper beside **Try more vias at**, click the places, and run again. The plot compares before and after.
+
 To reduce it, add ground vias close to the pins, use slower drive settings, add series resistors, or stagger the outputs.
+
+### Heat and temperature
+
+BoardWave works out the heat of each part from its data, spreads it through the copper, and shows the board warming up.
+
+![Heat spreading from the regulator and the chip](images/thermal.png)
+
+- **Inside** is the temperature of the part itself. It is compared with the part's limit.
+- A warning appears when a resistor carries more than its size normally allows.
+- Parts with missing data are left out and named. Fill them in under **Part data**, or type watts under **Heat by hand**, for example `U1=0.6`.
+- The board is taken as flat in open air. A closed case is hotter. Heatsinks are not included.
 
 ## 7. Fields
 
@@ -225,18 +297,33 @@ The patch loses more than half its power in the FR-4. A low-loss material fixes 
 | Button | What you get |
 |---|---|
 | Save results | Every map and plot as an image, every curve as CSV, and a summary |
-| Save movie | The moving wave as a GIF |
+| Save movie | Any moving result as a GIF |
 | Save footprint | The antenna as a KiCad footprint |
-| Export to Blender | The board and the current result as a 3D model, with a script that sets up materials, light and camera |
+| Export to Blender | The board with its real 3D parts and the current result, as an animation |
 | Export to FreeCAD | The board body as a STEP file |
 
-To render in Blender, run this in the export folder:
+### Export to Blender
+
+Run a tool, choose what to look at under **Show**, then press **Export to Blender**. The window lists every file it will save. Choose the folder and press **Export**.
+
+![The export window](images/blender-export.png)
+
+You get two looks as two scenes in one `.blend` file: **Realistic**, with solder mask, silkscreen and KiCad's own 3D parts, and **Futuristic**, a dark board with a glowing field.
+
+![The reflection on SLOT_NET in both looks](images/blender.png)
+
+- Open the `.blend` file and press the space bar. Change the scene at the top right of Blender.
+- The movement and brightness come from the simulation. The camera and timing are set for you, and you can change them.
+- Waves play slowed down. The supply impedance and filter tools sweep the frequency, and the caption says so. Steady results build up while the camera moves.
+- Tick **Also make the video files** to get an MP4 for each look. This takes some minutes for each one.
+
+You need Blender 4.2 or newer. It was tested with 5.3 only. If BoardWave can't find Blender, it still saves the export. Then run the script yourself, with its **full path** if your Blender is a Flatpak:
 
 ```
-blender --python open_in_blender.py
+blender --python /full/path/to/open_in_blender.py
 ```
 
-![The crosstalk map rendered in Blender](images/blender.png)
+Parts without a 3D model in KiCad get a simple body. Without KiCad on the computer, all parts do.
 
 ## 9. Worked example: a real watch board
 
@@ -297,13 +384,14 @@ Real boards usually vary more than these differences. Board makers normally hold
 
 ## 12. Limits
 
+- **Heat:** still air or a fan is a single cooling figure over the whole board. Good for finding hot spots, not for a final temperature. It has been compared with hand calculations only.
 - **Crosstalk map:** side-by-side tracks on one layer only. Use a full-wave run for coupling between layers. Tracks with no plane beneath get a rough estimate, and a warning says so.
 - **Full wave:** copper has no thickness in the model, and solder mask is left out.
 - **Vias:** the fast solvers use a simple model, so check nets above about 5 GHz with openEMS.
 - **Ground bounce:** a lumped circuit model that depends on the package inductance you enter.
 - **Differential pairs:** there is no differential impedance tool yet. The crosstalk and full-wave tools accept both nets.
 - **Boards without nets:** some converted boards contain copper but no net names. They open, but nets can't be analysed.
-- **KiCad versions:** the reader handles file formats from KiCad 6 to 10. The button was tested with KiCad 7's Python only. KiCad plans to replace this plugin type in version 11.
+- **KiCad versions:** the reader handles file formats from KiCad 6 to 10. The button was tested with KiCad 7's Python and inside the KiCad 10 Flatpak's Python, not by clicking it in KiCad. KiCad plans to replace this plugin type in version 11.
 - **FreeCAD:** the STEP file was not opened in FreeCAD itself during testing.
 - **Not a certified tool.** Don't use it as the only check for safety or for regulatory approval.
 
@@ -316,6 +404,7 @@ Real boards usually vary more than these differences. Board makers normally hold
 | Impedance looks wrong | Click **Stackup** and compare with your board maker's sheet |
 | No path between two pads | The net may be unrouted there, or go through a resistor. Analyse each side separately. |
 | A full-wave run is very slow | Lower the highest frequency, or the board area around the net |
+| The button in Flatpak KiCad does nothing | Run `systemctl --user status boardwave-kicad.path`. If it isn't active, run `./install.sh` again. |
 | The KiCad button is missing | Start KiCad once, run `./install.sh` again, then restart KiCad |
 | openEMS doesn't build | Read `~/.local/share/boardwave/build.log`. The last lines show what failed, often a missing package. |
 | The 3D view is black | Update your graphics driver, or start with `LIBGL_ALWAYS_SOFTWARE=1 boardwave` |

@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 
 import shapely
@@ -138,6 +138,13 @@ class Component:
     y: float
     layer: str
     pads: list
+    rotation: float = 0.0
+    props: dict = field(default_factory=dict)    # every KiCad field, the BW_ ones included
+    about: str = ""                              # footprint description and tags
+
+    @property
+    def nets(self):
+        return list(dict.fromkeys(p.net for p in self.pads if p.net))
 
 
 @dataclass
@@ -173,6 +180,8 @@ class Board:
     zones: list             # (net, layer, polygon)
     outline: object
     notes: list = field(default_factory=list)
+    finish: dict = field(default_factory=dict)   # {"mask": colour, "silk": colour, "pads": finish}, as named in KiCad
+    file: str = ""          # where the board was read from, when that is a copy made by the KiCad button
 
     # ---- lookups -------------------------------------------------------
     @cached_property
@@ -215,6 +224,27 @@ class Board:
             if p.name == name:
                 return p
         raise KeyError(f"No pad called {name} on this board")
+
+    def component(self, ref):
+        for c in self.components:
+            if c.ref == ref:
+                return c
+        raise ValueError(f"No component called {ref}")
+
+    def with_height(self, layer, height):
+        """A copy whose dielectric between `layer` and the plane it refers to has another thickness."""
+        i = self.layer_index[layer]
+        below = i + 1 < len(self.copper)
+        lo, hi = (self.copper[i + 1], self.copper[i]) if below else (self.copper[i], self.copper[i - 1])
+        grow = height / (hi.z0 - lo.z1)
+        move = height - (hi.z0 - lo.z1)
+        z = lambda v: v if v <= lo.z1 + 1e-9 else lo.z1 + (v - lo.z1) * grow if v <= hi.z0 + 1e-9 else v + move
+        r = lambda v: round(z(v), 6)
+        out = replace(self, copper=[replace(c, z0=r(c.z0)) for c in self.copper],
+                      dielectrics=[replace(d, z0=r(d.z0), z1=r(d.z1)) for d in self.dielectrics])
+        for k in ("zone_copper", "layer_index", "nets", "plane_nets", "net_length"):    # these do not depend on heights
+            out.__dict__[k] = getattr(self, k)
+        return out
 
     def guess_ground(self):
         named = [n for n in self.nets if re.search(r"gnd|ground|vss", n, re.I)]
@@ -426,7 +456,8 @@ def load_board(path) -> Board:
                           if isinstance(d, str) and d != "oval"), 0.0)
             own.append(Pad(net_of(p), ref, p[1], x, y, lays, _pad_shape(p, x, y, ang), drill))
         pads += own
-        comps.append(Component(ref, props.get("Value", ""), fp[1], fx, fy, _val(fp, "layer"), own))
+        comps.append(Component(ref, props.get("Value", ""), fp[1], fx, fy, _val(fp, "layer"), own, rot, props,
+                               " ".join(str(_val(fp, k) or "") for k in ("descr", "tags"))))
 
     zones, unfilled = [], []
     for z in _all(tree, "zone"):
@@ -445,7 +476,18 @@ def load_board(path) -> Board:
                      + ". Open the board in KiCad, press B, save, and load it again.")
 
     return Board(str(path), copper, diel, mask, tracks, vias, pads, comps, zones,
-                 _outline(tree, tracks, pads, zones, notes), notes)
+                 _outline(tree, tracks, pads, zones, notes), notes, _finish(tree))
+
+
+def _finish(tree):
+    """Colours and pad finish from Board Setup > Physical Stackup."""
+    stack = _get(_get(tree, "setup") or [], "stackup") or []
+    out = {"mask": "Green", "silk": "White", "pads": _val(stack, "copper_finish") or "None"}
+    for lay in _all(stack, "layer"):
+        kind = {"F.Mask": "mask", "F.SilkS": "silk"}.get(lay[1])
+        if kind and _val(lay, "color"):
+            out[kind] = _val(lay, "color")
+    return out
 
 
 def _outline(tree, tracks, pads, zones, notes):

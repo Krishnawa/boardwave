@@ -27,6 +27,7 @@ class Section1D:
     height: float = 0.0     # distance to the nearest reference plane, mm
     note: str = ""
     under_plane: bool = False   # the nearest reference is above this section, so it is hidden from the top
+    around: tuple = ()      # (below, above, coplanar gap) used for the line values
 
 
 @dataclass
@@ -185,7 +186,7 @@ def net_path(board: Board, net, start=None, end=None, step=0.5) -> NetPath:
             params = line_params(board, t.layer, t.width, below, above, gap)
             out.append(Section1D("line", abs(w - u), t.layer, t.width, [(p.x, p.y, z), (q.x, q.y, z)],
                                  params, height=min(r[0] for r in (below, above) if r), note=note,
-                                 under_plane=bool(above) and (not below or above[0] < below[0])))
+                                 under_plane=bool(above) and (not below or above[0] < below[0]), around=(below, above, gap)))
     for note in {s.note for s in out if s.note}:
         length = sum(s.length for s in out if s.note == note)
         p = next(s for s in out if s.note == note).points[0]

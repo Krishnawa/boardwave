@@ -11,7 +11,8 @@ import shapely
 from scipy.sparse.csgraph import connected_components
 
 from .board import Board
-from .result import MapLayer, Plot, Result, eng
+from .parts import detect, number, value_of
+from .result import MapLayer, PathMap, Plot, Result, eng
 from .tline import EPS0, MU0, RHO_CU
 
 PLATING = 0.025             # mm, via barrel wall
@@ -203,27 +204,31 @@ def parse_value(text):
     return float(num) * {"p": 1e-12, "n": 1e-9, "u": 1e-6, "µ": 1e-6, "m": 1e-3}[m[2].lower()]
 
 
+def mount_inductance(board: Board, pad):
+    """From a pad to the plane of its own net: track to the nearest via, and the via."""
+    if pad.drill:
+        return 0.0
+    near = min((math.dist((pad.x, pad.y), (v.x, v.y)) for v in board.vias if v.net == pad.net), default=0.0)
+    plane = next((board.layer(z[1]) for z in board.zones if z[0] == pad.net), None)
+    depth = max(abs(board.layer(pad.layers[0]).z0 - plane.z1) if plane else 0.2, 0.1)
+    return 0.4e-9 * near + 0.2e-9 * depth * max(math.log(4 * depth / 0.3) + 1, 0.3)
+
+
 def find_capacitors(board: Board, supply, ground):
     """Capacitors placed between two nets, with typical parasitics filled in."""
     out = []
     for c in board.components:
-        nets = {p.net for p in c.pads}
-        if not c.ref.startswith("C") or not {supply, ground} <= nets:
+        if not {supply, ground} <= {p.net for p in c.pads} or detect(c)[0] != "C":
             continue
-        value = parse_value(c.value)
+        value = value_of(c, "C")[0]
         if not value:
             continue
         size = next((s for s in PACKAGES if s in c.footprint), "0603")
-        esl, esr0 = PACKAGES[size]
-        mount = 0.0
-        for net in (supply, ground):
-            p = next(p for p in c.pads if p.net == net)
-            near = min((math.dist((p.x, p.y), (v.x, v.y)) for v in board.vias if v.net == net), default=0.0)
-            plane = next((board.layer(z[1]) for z in board.zones if z[0] == net), None)
-            depth = abs(board.layer(p.layers[0]).z0 - plane.z1) if plane else 0.2
-            mount += 0.4e-9 * near + 0.2e-9 * max(depth, 0.1) * max(math.log(4 * max(depth, 0.1) / 0.3) + 1, 0.3)
-        out.append({"ref": c.ref, "C": value, "ESR": max(esr0, 0.02 * (1e-7 / value) ** 0.5), "ESL": esl,
-                    "Lmount": mount, "x": c.x, "y": c.y, "size": size, "on": True})
+        esl, esr = PACKAGES[size]
+        mount = sum(mount_inductance(board, next(p for p in c.pads if p.net == net)) for net in (supply, ground))
+        out.append({"ref": c.ref, "C": value, "ESR": number(c, "BW_ESR", max(esr, 0.02 * (1e-7 / value) ** 0.5)),
+                    "ESL": number(c, "BW_ESL", esl * 1e9) * 1e-9, "Lmount": mount, "x": c.x, "y": c.y, "size": size, "on": True,
+                    "pads": [next(p for p in c.pads if p.net == net) for net in (supply, ground)]})
     return out
 
 
@@ -299,7 +304,14 @@ def pdn(board: Board, supply, ground, load_at, vrm_at, caps=None, volts=3.3, rip
     fk = f[int(np.argmax(abs(zf) * (f > 1e6) * (f < fmax * 0.999)))]
     peaks = [k for k in range(1, points - 1) if abs(zf[k]) > abs(zf[k - 1]) and abs(zf[k]) > abs(zf[k + 1])]
     show = f[max(peaks, key=lambda k: abs(zf[k]))] if peaks else fk
-    v = np.full(on.shape, np.nan); v[on] = abs(field(show))
+    pick = np.unique(np.linspace(0, points - 1, 60).astype(int))
+    solved = [field(f[k]) for k in pick]
+    v = np.full((len(pick), *on.shape), np.nan)
+    v[:, on] = np.abs(solved)
+    names = [f"{eng(f[k], 'Hz')}" for k in pick]
+    ztop = [abs(zf[k]) for k in pick]
+    loops = _cap_loops(board, active, where, solved, f[pick], pts, z, load, vrm, vrm_r, vrm_l, names)
+    noise = MapLayer("Plane noise for 1 A", "V", x, y, v, z, "inferno", log=True, vmin=max(min(ztop) / 3, max(ztop) / 1e4), vmax=max(ztop), labels=names)
     res = Result(
         "Supply impedance and capacitors",
         summary=[("Target impedance", f"{target * 1e3:.0f} mΩ"),
@@ -314,12 +326,44 @@ def pdn(board: Board, supply, ground, load_at, vrm_at, caps=None, volts=3.3, rip
                     logx=True, logy=True, hlines=[("target", target)]),
                Plot("Each capacitor on its own", "Frequency (Hz)", "|Z| (Ω)",
                     [(f"{c['ref']} {eng(c['C'], 'F')}", f, abs(z_cap(c, f))) for c in active[:8]], logx=True, logy=True)],
-        maps=[MapLayer(f"Plane noise at {eng(show, 'Hz')} for 1 A", "V", x, y, v, z, "inferno")],
+        maps=[loops, noise],
         warnings=["Ceramic capacitors lose capacitance with DC bias. Enter the value at your supply voltage."],
-        data={"f": f, "z": zf, "bare": bare, "target": target, "caps": caps, "Cplane": c_cell * n})
+        data={"f": f, "z": zf, "bare": bare, "target": target, "caps": caps, "Cplane": c_cell * n,
+              "cursor": {q.title: (0, f[pick]) for q in (loops, noise)}})
     if len(bad):
         res.warnings.insert(0, f"Impedance is above the target from {eng(bad[0], 'Hz')}.")
     return res
+
+
+def _cap_loops(board, active, where, solved, freqs, pts, z, load, vrm, vrm_r, vrm_l, names):
+    """Which part carries the load's current at each frequency: capacitor, vias, and the way across the plane."""
+    points, values, radius, marks = [], [], [], []
+    px, py = pts[load]
+    top = board.thickness
+    for q, c in zip(where, active):
+        amps = np.array([abs(v[q] / z_cap(c, fr)) for v, fr in zip(solved, freqs)])
+        a, b = c.get("pads") or (None, None)
+        if a is None:
+            continue
+        up = a.layers[0] == board.copper[0].name
+        zc = top + 0.4 if up else -0.4
+        ends = []
+        for p in (a, b):
+            v = min((v for v in board.vias if v.net == p.net), key=lambda v: math.dist((p.x, p.y), (v.x, v.y)), default=p)
+            ends.append(v)
+            points += [((p.x, p.y, zc), (v.x, v.y, zc)), ((v.x, v.y, zc), (v.x, v.y, z))]
+            radius += [0.18, 0.18]
+        points += [((a.x, a.y, zc), (b.x, b.y, zc)), ((ends[0].x, ends[0].y, z), (px, py, z + 0.1))]
+        radius += [0.35, 0.12]
+        values += [amps] * 6
+    amps = np.array([abs(v[vrm] / (vrm_r + 2j * np.pi * fr * vrm_l)) for v, fr in zip(solved, freqs)])
+    vx, vy = pts[vrm]
+    points += [((vx, vy, top + 0.6), (vx, vy, z)), ((vx, vy, z), (px, py, z + 0.1)), ((px, py, z), (px, py, top + 0.6))]
+    radius += [0.35, 0.15, 0.35]
+    values += [amps, amps, np.ones(len(freqs))]
+    marks += [(px, py, "load"), (vx, vy, "regulator")]
+    return PathMap("Current through each capacitor", "A for 1 A at the load", np.array(points, float), np.array(values).T, np.array(radius),
+                   names, "inferno", 0.0, 1.0, marks)
 
 
 # ---- filters -----------------------------------------------------------
@@ -359,71 +403,108 @@ def filter_response(kind="C", C=100e-9, L=1e-6, esr=0.02, esl=0.6e-9, dcr=0.1, c
 
 # ---- ground bounce -----------------------------------------------------
 
+def _bounce(l_total, outputs, load_c, volts, r_on, rise):
+    """Chip ground and output voltage while `outputs` drivers pull low together."""
+    ct, tr = outputs * load_c, rise / 0.8
+    n = 6000
+    t = np.linspace(0, max(8 * tr, 10 * r_on * load_c), n)
+    dt = t[1]
+    v, i = volts, 0.0
+    vb, vl = np.zeros(n), np.zeros(n)
+    vl[0] = v
+    for k in range(1, n):
+        g = max((1 - math.cos(math.pi * min(t[k] / tr, 1.0))) / 2, 1e-6) * outputs / r_on
+        # implicit step: v' = -i/C, L i' = v - i/g
+        i_new = (i + dt / l_total * v) / (1 + dt / (l_total * g) + dt * dt / (l_total * ct))
+        vb[k] = l_total * (i_new - i) / dt
+        v -= dt * i_new / ct
+        i = i_new
+        vl[k] = v
+    return t, vb, vl
+
+
+def _ground_paths(board, pads, ground, extra, l_package):
+    """For each ground pad: (pad, inductance outside the package, [(via, share of its current)])."""
+    plane = next((board.layer(z[1]) for z in board.zones if z[0] == ground), None)
+    vias = [(v.x, v.y, v.drill) for v in board.vias if v.net == ground] + [(x, y, 0.3) for x, y in extra]
+    out = []
+    for p in pads:
+        depth = max(abs(board.layer(p.layers[0]).z0 - plane.z1), 0.1) if plane else board.thickness
+        barrel = lambda drill: 0.2e-9 * depth * max(math.log(4 * depth / drill) + 1, 0.3)
+        if p.drill:                             # the pin itself goes down to the plane
+            out.append((p, barrel(p.drill), [((p.x, p.y, p.drill), 1.0)], 0.0))
+            continue
+        if not vias:
+            raise ValueError(f"No ground vias on {ground}")
+        d = [(math.dist((p.x, p.y), v[:2]), v) for v in vias]
+        least = min(d)[0]
+        ways = [(1 / (0.4e-9 * q + barrel(v[2])), v) for q, v in d if q <= max(least, 2.0)]
+        total = sum(w for w, _ in ways)
+        out.append((p, 1 / total, [(v, w / total) for w, v in ways], least))
+    return out, plane
+
+
 def ground_bounce(board: Board, ref, ground=None, outputs=8, load_c=15e-12, volts=3.3, r_on=25.0, rise=1e-9,
-                  l_package=3e-9) -> Result:
-    """Chip ground lifting when outputs switch low together. Inductance comes from the ground vias."""
+                  l_package=3e-9, extra=()) -> Result:
+    """Chip ground lifting when outputs switch low together. extra: [(x, y)] places to try another ground via."""
     ground = ground or board.guess_ground()
-    comp = next((c for c in board.components if c.ref == ref), None)
-    if comp is None:
-        raise ValueError(f"No component called {ref}")
+    comp = board.component(ref)
     pads = [p for p in comp.pads if p.net == ground]
     if not pads:
         raise ValueError(f"{ref} has no pad on {ground}")
-    gvias = [v for v in board.vias if v.net == ground]
-    plane = next((board.layer(z[1]) for z in board.zones if z[0] == ground), None)
-    inv, rows = 0.0, []
-    for p in pads:
-        if not gvias:
-            raise ValueError(f"No ground vias on {ground}")
-        d = [math.dist((p.x, p.y), (v.x, v.y)) for v in gvias]
-        lim = min(d) + 0.5
-        near = [v for v, q in zip(gvias, d) if q <= lim]
-        depth = max(abs(board.layer(p.layers[0]).z0 - plane.z1), 0.1) if plane else board.thickness
-        l_via = 0.2e-9 * depth * max(math.log(4 * depth / near[0].drill) + 1, 0.3) / len(near)
-        l_tr = 0.4e-9 * min(d)
-        tot = l_package + l_via + l_tr
-        inv += 1 / tot
-        rows.append([p.name, f"{len(near)}", f"{min(d):.1f}", f"{(l_via + l_tr) * 1e9:.2f}"])
-    lg = 1 / inv
-    ct, tr = outputs * load_c, rise / 0.8
-
-    def simulate(l_total):
-        # state: load voltage v, inductor current i. Switch conductance ramps over the edge time.
-        n = 6000
-        tau = r_on * load_c
-        t = np.linspace(0, max(8 * tr, 10 * tau), n)
-        dt = t[1]
-        v, i = volts, 0.0
-        vb = np.zeros(n); vl = np.zeros(n); vl[0] = v
-        for k in range(1, n):
-            g = max((1 - math.cos(math.pi * min(t[k] / tr, 1.0))) / 2, 1e-6) * outputs / r_on
-            # implicit step: v' = -i/C, L i' = v - i/g
-            i_new = (i + dt / l_total * v) / (1 + dt / (l_total * g) + dt * dt / (l_total * ct))
-            vb[k] = l_total * (i_new - i) / dt
-            v -= dt * i_new / ct
-            i = i_new
-            vl[k] = v
-        return t, vb, vl
-
-    t, vb, vl = simulate(lg)
-    counts = np.unique(np.round(np.linspace(1, max(outputs, 2) * 2, 8)).astype(int))
-    peaks = []
-    keep = (outputs, ct)
-    for m in counts:
-        outputs, ct = int(m), int(m) * load_c
-        peaks.append(simulate(lg)[1].max())
-    outputs, ct = keep
+    side = comp.layer
+    paths, plane = _ground_paths(board, pads, ground, extra, l_package)
+    parallel = lambda ps: 1 / sum(1 / (l_package + q[1]) for q in ps)
+    lg = parallel(paths)
+    run = lambda l, m=outputs: _bounce(l, m, load_c, volts, r_on, rise)
+    t, vb, vl = run(lg)
     peak = float(vb.max())
     limit = 0.8
+    counts = np.unique(np.round(np.linspace(1, max(outputs, 2) * 2, 8)).astype(int))
+    peaks = [run(lg, int(m))[1].max() for m in counts]
+    waves = [("chip ground", t * 1e9, vb), ("output pin", t * 1e9, vl)]
+    summary = [("Peak bounce", f"{peak * 1e3:.0f} mV"), ("Ground path inductance", f"{lg * 1e9:.2f} nH"),
+               ("Ground pins", f"{len(pads)}"), ("Outputs switching", f"{outputs}"),
+               ("Margin to 0.8 V input low limit", f"{(limit - peak) * 1e3:.0f} mV")]
+    if extra:
+        old = parallel(_ground_paths(board, pads, ground, (), l_package)[0]) if any(v.net == ground for v in board.vias) else None
+        if old:
+            before = run(old)[1]
+            waves.insert(1, ("chip ground without the added vias", t * 1e9, before))
+            summary.insert(1, ("Before adding vias", f"{before.max() * 1e3:.0f} mV, so {(before.max() - peak) * 1e3:.0f} mV less now"))
+    rows, points, share, radius = [], [], [], []
+    top = side == board.copper[0].name
+    zc = board.thickness + 0.12 if top else -0.12
+    zp = (plane.z0 + plane.z1) / 2 if plane else 0.0
+    for p, l_out, ways, near in paths:
+        rows.append([p.name, f"{len(ways)}", f"{near:.1f}", f"{l_out * 1e9:.2f}"])
+        rest = l_out / (l_out + l_package)      # part of the bounce that is left at the pad
+        points.append(((comp.x, comp.y, zc + 0.5 * (1 if top else -1)), (p.x, p.y, zc))); share.append((1 + rest) / 2); radius.append(0.12)
+        for (vx, vy, drill), w in ways:
+            steps = np.linspace([p.x, p.y, zc], [vx, vy, zc], 5)
+            ltr = 0.4e-9 * math.dist((p.x, p.y), (vx, vy))
+            lv = l_out / w - ltr
+            for k in range(4):
+                points.append((steps[k], steps[k + 1])); radius.append(0.1 + 0.15 * w)
+                share.append(rest * (1 - (k + 0.5) / 4 * ltr / (ltr + lv)))
+            depth = np.linspace([vx, vy, zc], [vx, vy, zp], 5)
+            for k in range(4):
+                points.append((depth[k], depth[k + 1])); radius.append(max(drill / 2 + 0.05, 0.18))
+                share.append(rest * lv / (ltr + lv) * (1 - (k + 0.5) / 4))
+    stop = int(np.searchsorted(t, min(t[-1], t[int(np.argmax(vb))] * 5)))
+    pick = np.linspace(0, stop - 1, 70).astype(int)
+    m = PathMap("Ground path lifting", "V", np.array(points, float), np.outer(vb[pick], share), np.array(radius),
+                [f"t = {t[k] * 1e9:.2f} ns" for k in pick], "inferno", min(0.0, float((vb[pick]).min())), peak,
+                [(p.x, p.y, p.name) for p in pads[:8]] + [(x, y, "added via") for x, y in extra])
+    worst = max(paths, key=lambda q: q[1])
+    warn = ["Package inductance is an input (3 nH per pin by default). Take yours from the datasheet or IBIS file.",
+            "Vias close to each other share some of their field, so a second via helps a little less than shown."]
+    if not worst[0].drill and worst[3] > 1.0:
+        warn.insert(0, f"{worst[0].name} is {worst[3]:.1f} mm from its nearest ground via. Moving a via next to it lowers the bounce most.")
     return Result(
-        "Ground bounce",
-        summary=[("Peak bounce", f"{peak * 1e3:.0f} mV"), ("Ground path inductance", f"{lg * 1e9:.2f} nH"),
-                 ("Ground pins", f"{len(pads)}"), ("Outputs switching", f"{outputs}"),
-                 ("Margin to 0.8 V input low limit", f"{(limit - peak) * 1e3:.0f} mV")],
+        "Ground bounce", summary,
         table=(["Ground pad", "Vias used", "Distance to via (mm)", "Via and track (nH)"], rows),
-        plots=[Plot("Chip ground against board ground", "Time (ns)", "Voltage (V)",
-                    [("chip ground", t * 1e9, vb), ("output pin", t * 1e9, vl)], hlines=[("0.8 V limit", limit)]),
+        plots=[Plot("Chip ground against board ground", "Time (ns)", "Voltage (V)", waves, hlines=[("0.8 V limit", limit)]),
                Plot("Bounce against outputs switching together", "Outputs", "Peak bounce (mV)",
                     [("peak", counts, np.array(peaks) * 1e3)])],
-        warnings=["Package inductance is an input (3 nH per pin by default). Take yours from the datasheet or IBIS file."],
-        data={"peak": peak, "L": lg, "t": t, "v": vb})
+        maps=[m], warnings=warn, data={"peak": peak, "L": lg, "t": t, "v": vb, "cursor": {m.title: (0, t[pick] * 1e9)}})

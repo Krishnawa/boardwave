@@ -6,6 +6,32 @@ import sys
 from pathlib import Path
 
 
+def open_requests(home=None, start=None):
+    """Opens the boards that KiCad's button asked for from inside its Flatpak sandbox. Run by boardwave-kicad.service."""
+    import json
+    import shutil
+    import subprocess
+    import time
+    home = Path(home or Path.home() / ".cache/boardwave").resolve()
+    start = start or (lambda args: subprocess.Popen([sys.executable, "-m", "boardwave", *args], start_new_session=True))
+    copies = home / "kicad"
+    for old in copies.glob("*"):                # copies from the button, a week old
+        if old.is_dir() and time.time() - old.stat().st_mtime > 7 * 86400:
+            shutil.rmtree(old, ignore_errors=True)
+    for f in sorted((home / "requests").glob("*")):
+        try:
+            q = json.loads(f.read_text())
+            board = Path(q["board"]).resolve()
+            ok = board.suffix == ".kicad_pcb" and board.is_file() and copies in board.parents      # only what the button wrote
+            original = str(q.get("original") or "")
+        except (ValueError, KeyError, TypeError, OSError):
+            ok = False
+        f.unlink(missing_ok=True)
+        if ok:
+            start([str(board)] + (["--original", original] if original.endswith(".kicad_pcb") else []))
+    return 0
+
+
 def main(argv=None):
     from .analyses import ALL, BY_KEY, Context, defaults
     p = argparse.ArgumentParser(prog="boardwave", description="Signal, power and field simulation for KiCad boards")
@@ -14,7 +40,12 @@ def main(argv=None):
     p.add_argument("--set", nargs="*", default=[], metavar="KEY=VALUE", help="inputs, for example net=CLK rise=0.3")
     p.add_argument("--out", default="boardwave-results", help="folder for images and CSV files")
     p.add_argument("--list", action="store_true", help="show every analysis and its inputs")
+    p.add_argument("--original", metavar="FILE", help=argparse.SUPPRESS)      # from the KiCad button: the project's own board file
+    p.add_argument("--from-kicad", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--blender", metavar="FOLDER", help="with --run: also export the first map for Blender")
     a = p.parse_args(argv)
+    if a.from_kicad:
+        return open_requests()
     if a.list:
         for an in ALL:
             print(f"{an.key:11} {an.name}")
@@ -22,7 +53,7 @@ def main(argv=None):
         return 0
     if not a.run:
         from .app import start
-        return start(a.board)
+        return start(a.board, a.original)
     from .board import load_board
     from .draw import save_result
     an = BY_KEY[a.run]
@@ -59,6 +90,9 @@ def main(argv=None):
         print("Note:", n)
     files = save_result(res, board, a.out)
     print(f"Saved {len(files)} images and their CSV data in {a.out}")
+    if a.blender and (board or "antenna" in res.data):
+        from . import blender
+        print("Blender:", blender.export(board, a.blender, res, res.maps[0] if res.maps else None))
     return 0
 
 

@@ -9,7 +9,7 @@ from matplotlib.patches import PathPatch, Rectangle
 from matplotlib.path import Path as MPath
 from matplotlib.ticker import EngFormatter
 
-from .result import FieldMovie, LineMap, Plot, Section, eng
+from .result import FieldMovie, LineMap, PathMap, Plot, Section, SliceMap, eng, frame_count, frame_label
 
 THEMES = {
     "dark": {"surface": "#191919", "ink": "#efefef", "soft": "#9c9c9c", "grid": "#303030", "axis": "#474747",
@@ -37,8 +37,14 @@ def layer_color(board, name):
     return COPPER.get(name) or INNER[(board.layer_index[name] - 1) % len(INNER)]
 
 
-def norm_of(m, frame=None):
+def norm_of(m):
     """Colour scale shared by all frames of a map."""
+    if isinstance(m, SliceMap):
+        top = max(float(np.percentile(q.values, 99)) for q in m.sections)
+        return LogNorm(top / 100, top)
+    if isinstance(m, Section):
+        top = float(np.percentile(m.values, 99))
+        return LogNorm(top / 100, top)
     if isinstance(m, FieldMovie):
         top = float(np.percentile(abs(m.frames), 99.9)) or 1.0
         return SymLogNorm(top / 30, vmin=-top, vmax=top)
@@ -140,25 +146,52 @@ def _quads(m: LineMap, least=0.0):
     return np.stack([a + side, b + side, b - side, a - side], 1), keep
 
 
+def path_quads(m: PathMap, least=0.0):
+    """Outlines of a PathMap seen from above. Via barrels and other upright pieces become small discs."""
+    out = []
+    for (a, b), r in zip(m.points, m.radius):
+        d, r = (b - a)[:2], max(r, least / 2)
+        n = np.linalg.norm(d)
+        if n < 1e-6:
+            t = np.linspace(0, 2 * np.pi, 16, endpoint=False)
+            out.append(a[:2] + 1.6 * r * np.c_[np.cos(t), np.sin(t)])
+        else:
+            side = np.array([-d[1], d[0]]) / n * r
+            out.append(np.array([a[:2] + side, b[:2] + side, b[:2] - side, a[:2] - side]))
+    return out
+
+
+def _title(m, k):
+    label = frame_label(m, k)
+    return f"{m.title}, {label}" if label else m.title
+
+
 def overlay(ax, m, theme="dark", frame=0, colorbar=True):
     """Draws a map on an existing board view. Returns update(frame) for moving maps."""
     t = THEMES[theme]
     norm, cm = norm_of(m), cmap_of(m.cmap, theme)
-    update = None
-    if isinstance(m, LineMap):
-        span = np.ptp(m.segments.reshape(-1, 2), axis=0).max()
-        quads, keep = _quads(m, 0.012 * span)
-        vals = m.values if m.values.ndim == 2 else m.values[None]
+    count = frame_count(m)
+    if isinstance(m, (LineMap, PathMap)):
+        pts = m.segments if isinstance(m, LineMap) else m.points[..., :2]
+        span = np.ptp(pts.reshape(-1, 2), axis=0).max()
+        if isinstance(m, LineMap):
+            quads, keep = _quads(m, 0.012 * span)
+        else:
+            quads, keep = path_quads(m, 0.008 * span), slice(None)
+        vals = np.atleast_2d(m.values)
         art = PolyCollection(quads, array=vals[min(frame, len(vals) - 1)][keep], cmap=cm, norm=norm, ec="face", lw=0.2, zorder=5)
         ax.add_collection(art)
         update = lambda k: art.set_array(vals[min(k, len(vals) - 1)][keep])
+        for x, y, text in getattr(m, "marks", []):
+            ax.plot([x], [y], "o", ms=7, mfc="none", mec=t["ink"], mew=1.5, zorder=6)
+            ax.annotate(text, (x, y), xytext=(8, 8), textcoords="offset points", color=t["ink"], size=8.5, zorder=7,
+                        bbox=dict(boxstyle="round,pad=0.25", fc=t["surface"], ec="none", alpha=0.75))
     else:
         movie = isinstance(m, FieldMovie)
-        data = m.frames[frame] if movie else m.values
-        art = ax.pcolormesh(m.x, m.y, data, cmap=cm, norm=norm, shading="gouraud" if movie else "nearest",
+        frames = m.frames if movie else m.values if m.values.ndim == 3 else m.values[None]
+        art = ax.pcolormesh(m.x, m.y, frames[frame], cmap=cm, norm=norm, shading="gouraud" if movie else "nearest",
                             alpha=0.9 if movie else 0.95, zorder=5, rasterized=True)
-        if movie:
-            update = lambda k: art.set_array(m.frames[k])
+        update = lambda k: art.set_array(frames[k])
     if colorbar:
         cb = ax.figure.colorbar(art, ax=ax, shrink=0.8, pad=0.02, aspect=28)
         cb.set_label(m.unit, color=t["soft"], size=9)
@@ -168,15 +201,13 @@ def overlay(ax, m, theme="dark", frame=0, colorbar=True):
             top = norm.vmax
             cb.set_ticks([-top, -top / 10, 0, top / 10, top])
             cb.set_ticklabels([eng(v, "", 3) for v in (-top, -top / 10, 0, top / 10, top)])
-    times = getattr(m, "times", None)
-    title = lambda k: m.title + (f", t = {times[min(k, len(times) - 1)] * 1e12:.0f} ps" if times is not None and times[-1] > 0 else "")
-    text = ax.set_title(title(frame), loc="left", color=t["ink"], size=10.5, weight="bold")
-    if update is None or times is None:
+    text = ax.set_title(_title(m, frame), loc="left", color=t["ink"], size=10.5, weight="bold")
+    if count < 2:
         return None
 
     def step(k):
         update(k)
-        text.set_text(title(k))
+        text.set_text(_title(m, k))
     return step
 
 
@@ -233,6 +264,17 @@ def polar(fig, result, theme="dark"):
     return ax
 
 
+def still_frame(m):
+    """The step worth showing in a still picture: a wave part of the way, a steady result at its end."""
+    n = frame_count(m)
+    if n < 2:
+        return 0
+    if isinstance(m, (FieldMovie, LineMap)):
+        return n // 3
+    v = m.values.reshape(n, -1)
+    return int(np.argmax(np.nanmax(v, 1)))
+
+
 def save_result(res, board, folder, theme="light", dpi=130):
     """Every plot and map as PNG, every curve and table as CSV."""
     import csv
@@ -255,15 +297,14 @@ def save_result(res, board, folder, theme="light", dpi=130):
     for m in res.maps:
         fig = Figure((8.6, 5.4), layout="constrained")
         ax = fig.add_subplot()
-        if isinstance(m, Section):
-            section(ax, m, theme)
+        if isinstance(m, (Section, SliceMap)):
+            section(ax, m if isinstance(m, Section) else m.sections[m.which[m.start]], theme)
         else:
             if board is not None and not res.data.get("antenna"):
                 board_base(ax, board, theme=theme, alpha=0.35)
             else:
                 antenna_base(ax, res.data["antenna"], theme)
-            n = len(m.frames) if isinstance(m, FieldMovie) else len(m.values) if getattr(m, "times", None) is not None else 1
-            overlay(ax, m, theme, n // 3 if n > 1 else 0)
+            overlay(ax, m, theme, still_frame(m))
         out.append(folder / f"{slug(m.title)}.png"); fig.savefig(out[-1], dpi=dpi)
     with open(folder / "summary.csv", "w", newline="") as f:
         w = csv.writer(f)
@@ -298,13 +339,9 @@ def save_movie(m, board, path, theme="dark", fps=15, antenna=None):
     ax = fig.add_subplot()
     antenna_base(ax, antenna, theme) if antenna else board_base(ax, board, theme=theme, alpha=0.35)
     step = overlay(ax, m, theme)
-    n = len(m.frames) if isinstance(m, FieldMovie) else len(m.values)
     frames = []
-    for k in range(n):
+    for k in range(frame_count(m)):
         step(k)
         canvas.draw()
         frames.append(Image.fromarray(np.asarray(canvas.buffer_rgba())[..., :3]).quantize(128))
     frames[0].save(path, save_all=True, append_images=frames[1:], duration=int(1000 / fps), loop=0)
-
-
-

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -11,8 +10,8 @@ import shapely
 from shapely.geometry import Point
 from shapely.ops import unary_union
 
-from .draw import cmap_of, layer_color, norm_of, _quads
-from .result import FieldMovie, LineMap, MapLayer
+from .draw import _quads, cmap_of, layer_color, norm_of
+from .result import FieldMovie, LineMap, MapLayer, PathMap, SliceMap, frame_count
 
 
 def slab(geom, z0, z1):
@@ -80,34 +79,70 @@ def component_meshes(board):
     return pv.merge(boxes) if boxes else None
 
 
-def overlay_mesh(m, frame=0):
-    """(mesh, scalars name, colour limits). Update mesh[name] to animate."""
-    if isinstance(m, LineMap):
-        quads, keep = _quads(m, 0.25)
-        n = len(quads)
-        z = np.repeat(m.z[keep], 4) + 0.06
-        mesh = pv.PolyData(np.c_[quads.reshape(-1, 2), z], np.c_[np.full(n, 4), np.arange(4 * n).reshape(n, 4)].ravel())
-        mesh = mesh.extrude((0, 0, 0.08), capping=True)
-        vals = m.values if m.values.ndim == 2 else m.values[None]
-        mesh.cell_data["v"] = _spread(vals[min(frame, len(vals) - 1)][keep], n, mesh)
+def map_frames(m):
+    """The values of every step, first axis = step."""
+    if isinstance(m, FieldMovie):
+        return m.frames
+    still = 2 if isinstance(m, MapLayer) else 1
+    return m.values if m.values.ndim > still else m.values[None]
+
+
+def slice_grid(m, frame):
+    """The cut through the trace, standing upright on the board."""
+    s = m.sections[m.which[frame]]
+    traces = [c for c in s.conductors if c[4] > 0]
+    c0 = np.mean([(c[0] + c[1]) / 2 for c in traces])
+    w = max(c[1] for c in traces) - min(c[0] for c in traces)
+    h = max(0.8, 2 * w)
+    zt = np.mean([c[2] for c in traces])
+    ix = (s.x > c0 - w / 2 - 2 * h) & (s.x < c0 + w / 2 + 2 * h)
+    iz = (s.z > zt - 1.5 * h) & (s.z < zt + 1.5 * h)
+    x, z = np.meshgrid(s.x[ix] - c0, s.z[iz])
+    p, u = m.centre[frame], m.across[frame]
+    return pv.StructuredGrid(p[0] + u[0] * x, p[1] + u[1] * x, z), s.values[np.ix_(iz, ix)]
+
+
+def overlay_mesh(m, frame=0, step=False):
+    """Mesh with the values of one step in "v". step=True returns (mesh, set(values of a step)) to animate it."""
+    if isinstance(m, SliceMap):
+        mesh, v = slice_grid(m, frame)
+        mesh.point_data["v"] = np.maximum(v, 1e-3).ravel(order="F")
         return mesh
-    data = m.frames[frame] if isinstance(m, FieldMovie) else m.values
+    frames = map_frames(m)
+    if isinstance(m, (LineMap, PathMap)):
+        if isinstance(m, LineMap):
+            quads, keep = _quads(m, 0.25)
+            n = len(quads)
+            z = np.repeat(m.z[keep], 4) + 0.06
+            mesh = pv.PolyData(np.c_[quads.reshape(-1, 2), z], np.c_[np.full(n, 4), np.arange(4 * n).reshape(n, 4)].ravel())
+            mesh = mesh.extrude((0, 0, 0.08), capping=True)
+            src = mesh.points[:4 * n, :2].reshape(n, 4, 2).mean(1)
+            from scipy.spatial import cKDTree
+            cell = np.flatnonzero(keep)[cKDTree(src).query(mesh.cell_centers().points[:, :2])[1]]
+        else:
+            tubes = [pv.Tube(pointa=a, pointb=b, radius=float(max(r, 0.06)), n_sides=12).triangulate() if not np.allclose(a, b)
+                     else pv.Sphere(radius=float(max(r, 0.06)), center=a) for (a, b), r in zip(m.points, m.radius)]
+            cell = np.repeat(np.arange(len(tubes)), [q.n_cells for q in tubes])
+            counts = np.cumsum([0] + [q.n_points for q in tubes])
+            mesh = pv.PolyData(np.concatenate([q.points for q in tubes]),
+                               np.concatenate([(q.faces.reshape(-1, 4) + [0, c, c, c]).ravel() for q, c in zip(tubes, counts)]))
+        put = lambda v: mesh.cell_data.set_array(np.asarray(v, float)[cell], "v")
+        put(frames[frame])
+        return (mesh, put) if step else mesh
     gx, gy = np.meshgrid(m.x, m.y)
     mesh = pv.StructuredGrid(gx, gy, np.full_like(gx, m.z + 0.03, dtype=float))
-    mesh.point_data["v"] = data.ravel(order="F")
-    if isinstance(m, MapLayer) and np.isnan(data).any():
-        mesh = mesh.threshold(value=-1e30, scalars="v", all_scalars=True) if np.isfinite(data).any() else mesh
-    return mesh
+    order = np.arange(gx.size).reshape(gx.shape).ravel(order="F")
+    data = frames[frame].ravel()[order]
+    mesh.point_data["v"] = data
+    if isinstance(m, MapLayer) and np.isnan(data).any() and np.isfinite(data).any():
+        mesh.point_data["at"] = order
+        mesh = mesh.threshold(value=-1e30, scalars="v", all_scalars=True)
+        order = np.asarray(mesh.point_data["at"])
+    put = lambda v: mesh.point_data.set_array(np.asarray(v, float).ravel()[order], "v")
+    return (mesh, put) if step else mesh
 
 
-def _spread(vals, n, mesh):
-    """Values per cell of the extruded quads, matched by position."""
-    from scipy.spatial import cKDTree
-    src = mesh.points[:4 * n, :2].reshape(n, 4, 2).mean(1)
-    return vals[cKDTree(src).query(mesh.cell_centers().points[:, :2])[1]]
-
-
-def add_scene(pl, board, layers=None, parts=True, antenna=None):
+def add_scene(pl, board, layers=None, parts=True, antenna=None, cache=None):
     if antenna is not None:
         x0, y0, x1, y1 = antenna.board
         pl.add_mesh(pv.Box((x0, x1, y0, y1, 0, antenna.h)), color="#1c5b3a", opacity=0.45, name="Board")
@@ -115,7 +150,11 @@ def add_scene(pl, board, layers=None, parts=True, antenna=None):
             for j, p in enumerate(ps):
                 pl.add_mesh(slab(p, z, z + 0.035), color=col, name=f"cu{i}{j}")
         return
-    for name, mesh, color, alpha in board_meshes(board, layers):
+    cache = {} if cache is None else cache
+    key = ("meshes", tuple(layers or ()))
+    if key not in cache:
+        cache[key] = board_meshes(board, layers)
+    for name, mesh, color, alpha in cache[key]:
         if mesh.n_points:
             pl.add_mesh(mesh, color=color, opacity=alpha, name=name, smooth_shading=False, specular=0.3)
     if parts:
@@ -126,159 +165,136 @@ def add_scene(pl, board, layers=None, parts=True, antenna=None):
 
 def add_overlay(pl, m, frame=0, theme="dark", ink="#efefef", top=None):
     """Adds the result to the 3D view and returns step(frame), or None for still maps."""
-    mesh = overlay_mesh(m, frame)
-    norm = norm_of(m)
-    movie = isinstance(m, FieldMovie)
-    if movie and top is not None:   # the wave runs inside the board; draw it just above so it can be seen
-        mesh.points[:, 2] = top + 0.3
-    vals = m.frames if movie else (m.values if getattr(m, "values").ndim == 2 and isinstance(m, LineMap) else None)
-    clim = (norm.vmin, norm.vmax)
-    if movie:                       # signed log scale is applied to the data so 2D and 3D match
-        scale = lambda a: np.asarray(norm(a), float) * 2 - 1
-        mesh.point_data["v"] = scale(m.frames[frame]).ravel(order="F")
+    norm, movie, cut = norm_of(m), isinstance(m, FieldMovie), isinstance(m, SliceMap)
+    clim, scale = (norm.vmin, norm.vmax), (lambda a: a)
+    if cut:
+        mesh = overlay_mesh(m, frame)
+        for i in np.linspace(0, len(m.which) - 1, 14).astype(int):          # faint cuts show the field along the whole trace
+            pl.add_mesh(overlay_mesh(m, i), scalars="v", cmap=cmap_of(m.cmap, theme), clim=clim, log_scale=True, name=f"cut{i}",
+                        opacity=[0, 0, 0.12, 0.3, 0.5], show_scalar_bar=False, lighting=False)
+    else:
+        mesh, put = overlay_mesh(m, frame, step=True)
+        frames = map_frames(m)
+    if movie:                       # the wave runs inside the board; draw it just above so it can be seen
+        if top is not None:
+            mesh.points[:, 2] = top + 0.3
+        scale = lambda a: np.asarray(norm(a), float) * 2 - 1       # signed log scale on the data, so 2D and 3D match
         clim = (-1, 1)
+        put(scale(frames[frame]))
     bar = None if movie else {"title": "", "color": ink, "vertical": True, "height": 0.5, "position_x": 0.9,
                               "position_y": 0.25, "title_font_size": 13, "label_font_size": 12, "fmt": "%.3g", "n_labels": 4}
+    solid = isinstance(m, (LineMap, PathMap))
     pl.add_mesh(mesh, scalars="v", cmap=cmap_of(m.cmap, theme), clim=clim, name="result", nan_opacity=0,
-                opacity=0.88 if not isinstance(m, LineMap) else 1.0, show_scalar_bar=not movie, scalar_bar_args=bar,
-                lighting=False)
+                opacity=1.0 if solid or cut else 0.88, show_scalar_bar=not movie, scalar_bar_args=bar,
+                lighting=False, log_scale=cut or bool(getattr(m, "log", False)))
     if bar:                         # VTK centres a bar's own title over it, which cuts long units off at the edge
         unit = pl.add_text(m.unit, position=(0.985, 0.775), viewport=True, font_size=9, color=ink, name="unit")
         unit.prop.justification_horizontal = "right"
-    if vals is None or getattr(m, "times", None) is None:
+    marks = getattr(m, "marks", [])
+    if marks:
+        z = float(m.points[..., 2].max()) + 0.8
+        pl.add_point_labels(np.array([(x, y, z) for x, y, _ in marks]), [q[2] for q in marks], name="marks", font_size=12,
+                            text_color=ink, shape_color="#26282b", shape_opacity=0.7, show_points=False, always_visible=True)
+    if frame_count(m) < 2:
         return None
-    if movie:
-        def step(k):
-            mesh.point_data["v"] = scale(m.frames[k]).ravel(order="F")
-        return step
-    keep = _quads(m, 0.25)[1]
-    n = int(keep.sum())
+    if cut:
+        def move(k):
+            new = overlay_mesh(m, k)
+            mesh.copy_from(new)
+        return move
+    return lambda k: put(scale(frames[k]))
 
-    def step(k):
-        mesh.cell_data["v"] = _spread(vals[k][keep], n, mesh)
-    return step
+
+def fit_camera(pl, bounds, top=1.6, direction=(0.0, -0.66, 0.75), up=(0, 0, 1)):
+    """Looks at the middle of the board from as close as the whole board still fits, whatever the window's shape."""
+    x0, y0, x1, y1 = bounds
+    c = np.array([(x0 + x1) / 2, (y0 + y1) / 2, top / 2])
+    back = np.array(direction, float) / np.linalg.norm(direction)
+    right = np.cross(up, back)
+    right = right / np.linalg.norm(right) if np.linalg.norm(right) > 1e-6 else np.array([1.0, 0, 0])
+    over = np.cross(back, right)
+    pts = np.array([(x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (min(0, top), max(top, 0) + 0.02 * max(x1 - x0, y1 - y0))]) - c
+    w, h = pl.window_size
+    ty = np.tan(np.radians(pl.camera.view_angle) / 2) * 0.94
+    tx = ty * max(w, 1) / max(h, 1)
+    near = pts @ back
+    dist = max(np.max(near + abs(pts @ right) / tx), np.max(near + abs(pts @ over) / ty), 1e-3)
+    pl.camera_position = [tuple(c + back * dist), tuple(c), tuple(over)]
+    pl.renderer.ResetCameraClippingRange()
 
 
 def camera(pl, bounds):
-    x0, y0, x1, y1 = bounds
-    c, s = ((x0 + x1) / 2, (y0 + y1) / 2, 0), max(x1 - x0, (y1 - y0) * 1.3)
-    pl.camera_position = [(c[0] + 0.12 * s, c[1] - 0.95 * s, 1.08 * s), c, (0, 0, 1)]
+    fit_camera(pl, bounds)
+
+
+def cut_centre(m, k):
+    """Middle of the field cut at step k. Its height changes when the trace changes layer."""
+    return np.array([*m.centre[k], slice_grid(m, k)[0].points[:, 2].mean()])
+
+
+def cut_camera(pl, m, k, top=1.6):
+    """Close to the field cut of a SliceMap, looking at it from ahead and to the side."""
+    grid, _ = slice_grid(m, k)
+    wide = np.hypot(*(np.ptp(grid.points[:, i]) for i in (0, 1)))
+    u = m.across[k]
+    ahead = np.array([u[1], -u[0]])
+    ahead = ahead * (1 if ahead[1] < 0 or ahead[1] == 0 and ahead[0] > 0 else -1)      # from the front of the board
+    c = cut_centre(m, k)
+    side = u if u[1] < 0 else -u
+    back = np.array([*(ahead * 0.72 + side * 0.45), 0.5]); back /= np.linalg.norm(back)
+    pl.camera_position = [tuple(c + back * 3.2 * wide), tuple(c), (0, 0, 1)]
+    pl.renderer.ResetCameraClippingRange()
+
+
+def shift_camera(pl, by):
+    pos, focal, up = pl.camera_position
+    d = tuple(float(v) for v in by)
+    pl.camera_position = [tuple(a + b for a, b in zip(q, d)) for q in (pos, focal)] + [up]
+    pl.renderer.ResetCameraClippingRange()
+
+
+def turn_camera(pl, centre, dx, dy):
+    """Rotates the view about a fixed point. dx and dy are in degrees."""
+    pos, focal, up = (np.array(q, float) for q in pl.camera_position)
+    centre = np.array(centre, float)
+
+    def spin(v, axis, deg):
+        a = np.radians(deg)
+        return v * np.cos(a) + np.cross(axis, v) * np.sin(a) + axis * (axis @ v) * (1 - np.cos(a))
+    view = (focal - pos) / np.linalg.norm(focal - pos)
+    right = np.cross(view, up); right /= np.linalg.norm(right)
+    vertical = np.array([0, 0, 1.0]) * (1 if up[2] >= 0 else -1)
+    for axis, deg in ((vertical, -dx), (right, -dy)):
+        pos, focal = centre + spin(pos - centre, axis, deg), centre + spin(focal - centre, axis, deg)
+        up, right = spin(up, axis, deg), spin(right, axis, deg)
+    pl.camera_position = [tuple(pos), tuple(focal), tuple(up)]
+    pl.renderer.ResetCameraClippingRange()
+
+
+def board_point(pl, px, py, z):
+    """Where a click (pixels from the lower left) meets the board surface, in board coordinates."""
+    r = pl.renderer
+    ends = []
+    for depth in (0.0, 1.0):
+        r.SetDisplayPoint(px, py, depth); r.DisplayToWorld()
+        q = np.array(r.GetWorldPoint())
+        ends.append(q[:3] / q[3])
+    a, b = ends
+    if abs(b[2] - a[2]) < 1e-9:
+        return None
+    p = a + (b - a) * (z - a[2]) / (b[2] - a[2])
+    return float(p[0]), float(p[1])
 
 
 # ---- export ------------------------------------------------------------
 
-BLENDER_SCRIPT = '''"""Opens a BoardWave export in Blender: blender --python open_in_blender.py
-Add  -- render.png  at the end to render a still image instead."""
-import json, math, os, sys
-import bpy
-
-here = os.path.dirname(os.path.abspath(__file__))
-bpy.ops.wm.read_factory_settings(use_empty=True)
-info = json.load(open(os.path.join(here, "scene.json")))
-
-
-def ply(path):
-    try:
-        bpy.ops.wm.ply_import(filepath=path)
-    except AttributeError:
-        bpy.ops.import_mesh.ply(filepath=path)
-    return bpy.context.selected_objects[0]
-
-
-for part in info["parts"]:
-    o = ply(os.path.join(here, part["file"]))
-    o.name = part["name"]
-    m = bpy.data.materials.new(part["name"])
-    m.use_nodes = True
-    b = m.node_tree.nodes["Principled BSDF"]
-    if part.get("field"):
-        n = m.node_tree.nodes.new("ShaderNodeVertexColor")
-        n.layer_name = o.data.color_attributes[0].name
-        m.node_tree.links.new(n.outputs["Color"], b.inputs["Base Color"])
-        e = b.inputs.get("Emission Color") or b.inputs.get("Emission")
-        m.node_tree.links.new(n.outputs["Color"], e)
-        b.inputs["Emission Strength"].default_value = 0.6
-    else:
-        r, g, bl = (c / 255 for c in part["color"])
-        b.inputs["Base Color"].default_value = (r ** 2.2, g ** 2.2, bl ** 2.2, 1)
-        b.inputs["Metallic"].default_value = part.get("metal", 0.0)
-        b.inputs["Roughness"].default_value = 0.35
-        b.inputs["Alpha"].default_value = part.get("alpha", 1.0)
-        m.blend_method = "BLEND" if part.get("alpha", 1.0) < 1 else "OPAQUE"
-    o.data.materials.clear()
-    o.data.materials.append(m)
-
-cx, cy, size = info["center"][0], info["center"][1], info["size"]
-bpy.ops.object.camera_add(location=(cx + 0.35 * size, cy - 1.15 * size, 1.0 * size))
-cam = bpy.context.object
-target = bpy.data.objects.new("Target", None)
-target.location = (cx, cy, 0)
-bpy.context.scene.collection.objects.link(target)
-c = cam.constraints.new("TRACK_TO")
-c.target = target
-cam.data.clip_end = 100 * size
-cam.data.lens = 45
-bpy.context.scene.camera = cam
-bpy.ops.object.light_add(type="AREA", location=(cx - size, cy - 0.5 * size, 1.6 * size))
-key = bpy.context.object
-key.data.energy = 70 * size ** 2
-key.data.size = size
-key.constraints.new("TRACK_TO").target = target
-w = bpy.data.worlds.new("World")
-bpy.context.scene.world = w
-w.use_nodes = True
-w.node_tree.nodes["Background"].inputs[0].default_value = (0.05, 0.055, 0.065, 1)
-s = bpy.context.scene
-s.render.engine = "CYCLES"
-s.cycles.samples = 48
-s.cycles.use_denoising = False
-s.render.resolution_x, s.render.resolution_y = 1280, 760
-if "--" in sys.argv:
-    s.render.filepath = os.path.abspath(sys.argv[sys.argv.index("--") + 1])
-    bpy.ops.render.render(write_still=True)
-    sys.exit()
-'''
-
-
-def export_blender(board, folder, overlay=None, frame=0):
-    """PLY parts, a scene description and a script that assembles them in Blender."""
-    import json
-    folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=True)
-    parts = []
-    rgb = lambda c: [int(c[i:i + 2], 16) for i in (1, 3, 5)]
-    meshes = board_meshes(board)
-    comp = component_meshes(board)
-    if comp is not None:
-        meshes.append(("Parts", comp, "#2b2d31", 1.0))
-    for name, mesh, color, alpha in meshes:
-        if not mesh.n_points:
-            continue
-        fn = name.replace(".", "_") + ".ply"
-        mesh.extract_surface(algorithm="dataset_surface").triangulate().save(folder / fn)
-        parts.append({"name": name, "file": fn, "color": rgb(color), "alpha": alpha if name == "Board" else 1.0,
-                      "metal": 0.0 if name in ("Board", "Parts") else 0.8})
-    if overlay is not None:
-        mesh = overlay_mesh(overlay, frame).extract_surface(algorithm="dataset_surface").triangulate()
-        if "v" in mesh.cell_data:
-            mesh = mesh.separate_cells().extract_surface(algorithm="dataset_surface").cell_data_to_point_data()
-        c = cmap_of(overlay.cmap)(norm_of(overlay)(np.asarray(mesh.point_data["v"], float)))
-        mesh.point_data["RGB"] = (np.asarray(c)[:, :3] * 255).astype(np.uint8)
-        mesh.save(folder / "field.ply", texture="RGB")
-        parts.append({"name": "Field", "file": "field.ply", "field": True})
-    x0, y0, x1, y1 = board.outline.bounds
-    (folder / "scene.json").write_text(json.dumps({"parts": parts, "center": [(x0 + x1) / 2, (y0 + y1) / 2],
-                                                   "size": max(x1 - x0, y1 - y0)}))
-    (folder / "open_in_blender.py").write_text(BLENDER_SCRIPT)
-    return folder / "open_in_blender.py"
-
-
 def export_step(board, path):
     """STEP file for FreeCAD, written by KiCad itself."""
-    if not shutil.which("kicad-cli"):
-        raise RuntimeError("KiCad 7 or newer is needed to write STEP files (kicad-cli was not found)")
-    p = subprocess.run(["kicad-cli", "pcb", "export", "step", "--force", "--subst-models", "-o", str(path), board.path],
-                       capture_output=True, text=True)
-    if not Path(path).exists():
-        raise RuntimeError("KiCad could not write the STEP file:\n" + (p.stderr or p.stdout)[-400:])
+    from . import kicadfile
+    with kicadfile.board_copy(board.file or board.path, Path(board.path).parent) as (copy, folders):
+        out = copy.with_suffix(".step")
+        _, log = kicadfile.run_cli("pcb", "export", "step", "--force", "--subst-models", "-o", out, copy, folders=folders)
+        if not out.exists():
+            raise RuntimeError("KiCad could not write the STEP file:\n" + log[-400:])
+        shutil.copy(out, path)
     return Path(path)

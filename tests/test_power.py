@@ -1,9 +1,13 @@
+from pathlib import Path
+
 import numpy as np
 import pytest
 from shapely.geometry import box, Polygon
-from boardwave.board import Board, CopperLayer, Dielectric, Pad, Track, Via
+from boardwave.board import Board, CopperLayer, Dielectric, Pad, Track, Via, load_board
 from boardwave.power import dc_drop, filter_response, parse_value, pdn, z_cap
 from boardwave.tline import RHO_CU, EPS0
+
+DEMO = Path(__file__).parent.parent / "examples/demo_board.kicad_pcb"
 
 
 def make(tracks=(), pads=(), zones=(), vias=()):
@@ -54,3 +58,24 @@ def test_filter_matches_hand_calculation():
     r = filter_response("C", C=1e-7, esr=0.02, esl=0.0, f=f)
     z = 0.02 + 1 / (2j * np.pi * 1e6 * 1e-7)
     assert r.data["loss"][0] == pytest.approx(-20 * np.log10(abs(z / (z + 25))), rel=1e-6)
+
+
+def test_added_ground_via_lowers_the_bounce_and_shows_on_the_board():
+    from boardwave.power import ground_bounce
+    b = load_board(DEMO)
+    a = ground_bounce(b, "U2")
+    pad = next(p for p in b.component("U2").pads if p.net == "GND")
+    c = ground_bounce(b, "U2", extra=[(pad.x + 0.3, pad.y)])
+    assert c.data["peak"] < a.data["peak"] and c.data["L"] < a.data["L"]
+    m = a.maps[0]
+    assert m.values.shape == (len(m.labels), len(m.points)) and m.values.max() <= a.data["peak"] + 1e-9
+
+
+def test_capacitors_take_over_one_after_another():
+    b = load_board(DEMO)
+    from boardwave.analyses import BY_KEY, Context, defaults
+    r = BY_KEY["pdn"].run(b, defaults(BY_KEY["pdn"], b), Context(None))
+    m = r.maps[0]
+    assert m.values.shape[0] == len(m.labels) == len(r.data["cursor"][m.title][1])
+    assert m.values[0, -2] > 0.9               # the regulator feeds the load at low frequency
+    assert m.values[-1, -2] < 0.1

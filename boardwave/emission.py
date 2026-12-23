@@ -98,6 +98,9 @@ def near_field(board: Board, net, start=None, end=None, freq=None, clock=50e6, r
             r = pts - (c - [0, 0, dz])
             e += sign * q * r / (4 * np.pi * EPS0 * np.linalg.norm(r, axis=1)[:, None] ** 3)
     hm, em = (np.linalg.norm(q, axis=1).reshape(gx.shape) for q in (h, e))
+    turn = np.exp(2j * np.pi * np.arange(24) / 24)             # one cycle of the wave
+    cycle = lambda q: np.array([np.linalg.norm((q * a).real, axis=1).reshape(gx.shape) for a in turn])
+    when = [f"{k * 15}° of the cycle" for k in range(24)]
     if not len(mids):
         path.warnings.append(f"{net} runs entirely behind a plane, so the top side shows no direct field.")
     label = eng(fh[k], "Hz")
@@ -109,7 +112,9 @@ def near_field(board: Board, net, start=None, end=None, freq=None, clock=50e6, r
         plots=[Plot("Radiated estimate at 3 m from this net", "Frequency (MHz)", "Field (dBµV/m)",
                     [("this net", fh / 1e6, np.maximum(db, -20)), ("CISPR 32 class B", fh / 1e6, lim)], logx=True)],
         maps=[MapLayer(f"H-field at {label}, {height:g} mm above", "A/m", x, y, hm, ztop, "inferno"),
-              MapLayer(f"E-field at {label}, {height:g} mm above", "V/m", x, y, em, ztop, "viridis")],
+              MapLayer(f"E-field at {label}, {height:g} mm above", "V/m", x, y, em, ztop, "viridis"),
+              MapLayer(f"H-field over one cycle at {label}", "A/m", x, y, cycle(h), ztop, "inferno", vmin=0, vmax=float(hm.max()) or 1.0, labels=when),
+              MapLayer(f"E-field over one cycle at {label}", "V/m", x, y, cycle(e), ztop, "viridis", vmin=0, vmax=float(em.max()) or 1.0, labels=when)],
         warnings=["Counts only this net and its return in a solid plane. Cables usually radiate more than tracks, "
                   "so passing here does not mean the product will pass a lab test."] + path.warnings,
         data={"h": hm, "e": em, "f": fh, "dbuv": db, "margin": margin_db})
