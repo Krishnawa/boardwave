@@ -1,0 +1,103 @@
+1
+00:00:03,600 --> 00:00:04,805
+Fast clocks radiate.
+
+2
+00:00:04,825 --> 00:00:08,724
+This tool shows the electric and
+magnetic fields just above your
+
+3
+00:00:08,744 --> 00:00:12,459
+board, and estimates how close
+you are to the emission limit.
+
+4
+00:00:12,830 --> 00:00:15,866
+Choose Near field and emissions,
+and pick a clock net.
+
+5
+00:00:16,237 --> 00:00:18,945
+Set the clock frequency,
+the rise time, and
+
+6
+00:00:18,965 --> 00:00:21,547
+how far above the board you want to look.
+
+7
+00:00:21,567 --> 00:00:24,656
+1 mm is about where a near
+field probe would sit.
+
+8
+00:00:27,476 --> 00:00:32,040
+This is the magnetic field, or H-field,
+floating above the board in 3D.
+
+9
+00:00:32,060 --> 00:00:34,752
+It follows the current in the clock trace.
+
+10
+00:00:36,563 --> 00:00:38,805
+In 2D, you can see it fade in the middle.
+
+11
+00:00:38,825 --> 00:00:42,943
+That's where the trace moves to the
+bottom layer, and the planes shield it.
+
+12
+00:00:45,763 --> 00:00:49,562
+Use the Show list to switch to
+the electric field, or E-field.
+
+13
+00:00:49,582 --> 00:00:52,766
+This one follows the voltage
+instead of the current.
+
+14
+00:00:55,529 --> 00:00:58,760
+The plot estimates the
+radiation 3 metres away.
+
+15
+00:00:58,780 --> 00:01:03,878
+The orange line is the CISPR 32 class
+B limit, for equipment used at home.
+
+16
+00:01:04,249 --> 00:01:09,028
+The closest point is 12 dB
+below the limit, at 150 MHz.
+
+17
+00:01:09,398 --> 00:01:14,013
+Now make the edge slower. Change
+the rise time from 1 to 3 ns.
+
+18
+00:01:16,833 --> 00:01:22,311
+That gives 17 dB of room. We gained
+5 dB without moving a single trace.
+
+19
+00:01:22,683 --> 00:01:26,256
+Please read this note. The
+estimate covers one net only.
+
+20
+00:01:26,276 --> 00:01:28,886
+Cables often radiate more than traces, so
+
+21
+00:01:28,906 --> 00:01:31,581
+this can't promise a pass in the test lab.
+
+22
+00:01:31,601 --> 00:01:35,046
+Use it to compare layouts,
+and to find your worst net.

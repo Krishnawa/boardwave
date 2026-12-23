@@ -1,0 +1,118 @@
+1
+00:00:03,600 --> 00:00:08,438
+In this video, we'll design a 2.45
+GHz antenna from nothing, tune it
+
+2
+00:00:08,458 --> 00:00:12,939
+with a real field simulation, and
+save it as a KiCad footprint.
+
+3
+00:00:13,310 --> 00:00:16,220
+Choose Antenna design. It
+doesn't use your board.
+
+4
+00:00:16,240 --> 00:00:19,209
+You can build a patch, a
+dipole, or an inverted F.
+
+5
+00:00:19,580 --> 00:00:22,942
+Enter the frequency,
+then the board material:
+
+6
+00:00:22,962 --> 00:00:25,647
+its εr, thickness, and loss tangent.
+
+7
+00:00:25,667 --> 00:00:27,977
+The defaults fit ordinary FR-4.
+
+8
+00:00:28,348 --> 00:00:31,269
+Sizes only gives a textbook
+answer straight away.
+
+9
+00:00:31,289 --> 00:00:35,470
+We'll use Simulate and tune, which
+checks the result, and corrects it.
+
+10
+00:00:38,688 --> 00:00:42,064
+openEMS now simulates the
+antenna, looks at where it
+
+11
+00:00:42,084 --> 00:00:45,133
+resonates, changes its
+length, and tries again.
+
+12
+00:00:45,153 --> 00:00:47,157
+It does this up to three times.
+
+13
+00:00:47,177 --> 00:00:50,553
+This run took about a minute,
+and it's sped up here.
+
+14
+00:00:53,823 --> 00:00:58,297
+Here's the finished antenna in 3D, with
+the current flowing on its surface.
+
+15
+00:00:58,317 --> 00:00:59,856
+Bright means more current.
+
+16
+00:01:01,721 --> 00:01:06,055
+The 2D view shows the exact copper
+shape, with sizes in millimetres.
+
+17
+00:01:06,426 --> 00:01:08,951
+On the right, you can
+see how well it matches,
+
+18
+00:01:08,971 --> 00:01:11,385
+its bandwidth, its gain,
+and its efficiency.
+
+19
+00:01:11,756 --> 00:01:15,646
+The match plot should dip below
+minus 10 dB at your frequency.
+
+20
+00:01:15,666 --> 00:01:17,349
+Deeper and wider is better.
+
+21
+00:01:19,008 --> 00:01:22,914
+And the radiation pattern shows
+which directions the antenna covers.
+
+22
+00:01:24,285 --> 00:01:26,571
+When you're happy, click Save footprint.
+
+23
+00:01:26,591 --> 00:01:29,800
+Choose a folder, and add the
+file to your KiCad library.
+
+24
+00:01:31,510 --> 00:01:35,048
+A case, a battery, or a hand
+nearby will shift the frequency.
+
+25
+00:01:35,068 --> 00:01:38,374
+So leave room for a matching
+network on your first board.

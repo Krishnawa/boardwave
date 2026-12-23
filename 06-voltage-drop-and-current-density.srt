@@ -1,0 +1,117 @@
+1
+00:00:03,600 --> 00:00:07,632
+Copper has resistance, so your chip
+never gets the full supply voltage.
+
+2
+00:00:07,652 --> 00:00:10,029
+In this video, we'll measure the drop, and
+
+3
+00:00:10,049 --> 00:00:12,198
+see where the current crowds together.
+
+4
+00:00:12,568 --> 00:00:14,797
+Choose DC drop and current density.
+
+5
+00:00:14,817 --> 00:00:17,753
+Set the supply net, and
+the pad that feeds it.
+
+6
+00:00:17,773 --> 00:00:19,874
+Here that's the regulator output.
+
+7
+00:00:20,245 --> 00:00:22,456
+Now write the loads as pad = amps.
+
+8
+00:00:22,476 --> 00:00:25,539
+This chip draws 1 amp
+through each of two pins.
+
+9
+00:00:25,910 --> 00:00:29,681
+To include the ground path, fill in
+the return fields in the same way.
+
+10
+00:00:32,501 --> 00:00:35,472
+In 3D, you see the supply
+voltage on the copper.
+
+11
+00:00:35,492 --> 00:00:38,838
+It falls as the current moves
+away from the regulator.
+
+12
+00:00:39,208 --> 00:00:43,003
+Open the Show list, and choose
+current density on the inner plane.
+
+13
+00:00:43,023 --> 00:00:44,563
+Then switch to the 2D view.
+
+14
+00:00:46,008 --> 00:00:48,095
+Bright areas carry the most current.
+
+15
+00:00:48,115 --> 00:00:50,787
+It spreads out across
+the plane, then squeezes
+
+16
+00:00:50,807 --> 00:00:52,894
+together at the vias near each part.
+
+17
+00:00:53,264 --> 00:00:56,066
+The Copper list next to it
+shows one layer at a time.
+
+18
+00:00:56,438 --> 00:00:59,086
+The supply path is about 3 milliohms.
+
+19
+00:00:59,106 --> 00:01:01,971
+With 2 amps flowing, and the ground side
+
+20
+00:01:01,991 --> 00:01:05,000
+included, the chip loses 10.8 mV in total.
+
+21
+00:01:05,371 --> 00:01:08,115
+This yellow warning
+means a narrow piece of
+
+22
+00:01:08,135 --> 00:01:10,942
+copper passes 35 amps
+per square millimetre.
+
+23
+00:01:10,962 --> 00:01:12,806
+Short necks can survive that.
+
+24
+00:01:12,826 --> 00:01:15,569
+Treat it as a place to
+look, not a failure.
+
+25
+00:01:18,389 --> 00:01:20,916
+To lower the drop, widen
+the copper, or add
+
+26
+00:01:20,936 --> 00:01:23,463
+more vias where the
+current changes layers.

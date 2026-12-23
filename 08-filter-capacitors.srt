@@ -1,0 +1,108 @@
+1
+00:00:03,600 --> 00:00:05,753
+Filters look perfect in a textbook.
+
+2
+00:00:05,773 --> 00:00:08,980
+Real capacitors and inductors
+don't behave that way.
+
+3
+00:00:09,000 --> 00:00:10,904
+This tool shows the difference.
+
+4
+00:00:11,275 --> 00:00:12,718
+Choose Filter response.
+
+5
+00:00:12,738 --> 00:00:17,108
+It doesn't need a board, so it draws
+plots instead of a 3D or 2D map.
+
+6
+00:00:17,492 --> 00:00:21,699
+Pick a type. C is a single
+capacitor. LC adds an inductor.
+
+7
+00:00:21,719 --> 00:00:25,562
+And CLC, the pi filter, has
+a capacitor on each side.
+
+8
+00:00:25,933 --> 00:00:27,363
+Then enter the parts.
+
+9
+00:00:27,383 --> 00:00:31,783
+ESR and ESL are the capacitor's
+stray resistance and inductance.
+
+10
+00:00:31,803 --> 00:00:34,131
+You'll find them in its datasheet.
+
+11
+00:00:37,198 --> 00:00:39,618
+The orange line is the textbook filter.
+
+12
+00:00:39,638 --> 00:00:42,058
+The blue line includes the stray parts.
+
+13
+00:00:42,078 --> 00:00:44,059
+Higher means more noise removed.
+
+14
+00:00:44,430 --> 00:00:46,030
+They agree at low frequency.
+
+15
+00:00:46,050 --> 00:00:50,137
+Then the real filter reaches its best
+point, and gets worse from there.
+
+16
+00:00:50,510 --> 00:00:53,536
+The capacitor's
+self-resonance is 20.5 MHz.
+
+17
+00:00:53,556 --> 00:00:58,920
+Above that, it acts like an inductor,
+so adding more capacitance won't help.
+
+18
+00:00:59,291 --> 00:01:01,799
+What does help is lower ESL.
+
+19
+00:01:01,819 --> 00:01:05,773
+Let's change it from
+0.6 to 0.2 nanohenries.
+
+20
+00:01:08,530 --> 00:01:12,859
+The real curve now stays closer to
+the ideal one at high frequency.
+
+21
+00:01:12,879 --> 00:01:17,661
+A smaller package, or a shorter path
+to ground, does this on a real board.
+
+22
+00:01:18,032 --> 00:01:20,520
+Now switch to a single
+capacitor, and compare.
+
+23
+00:01:23,292 --> 00:01:26,621
+It's simpler and cheaper, but
+it removes far less noise.
+
+24
+00:01:26,641 --> 00:01:28,835
+Now you can choose with real numbers.

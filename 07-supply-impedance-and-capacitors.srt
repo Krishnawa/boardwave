@@ -1,0 +1,118 @@
+1
+00:00:03,600 --> 00:00:05,991
+When a chip suddenly
+needs more current, the
+
+2
+00:00:06,011 --> 00:00:08,238
+capacitors and planes have to deliver it.
+
+3
+00:00:08,258 --> 00:00:10,759
+This tool shows whether
+yours are good enough.
+
+4
+00:00:11,130 --> 00:00:13,724
+Choose Supply impedance and capacitors.
+
+5
+00:00:13,744 --> 00:00:18,281
+BoardWave finds every capacitor
+between supply and ground by itself.
+
+6
+00:00:18,652 --> 00:00:22,810
+You set the supply voltage, the ripple
+you can allow, and the load step.
+
+7
+00:00:22,830 --> 00:00:25,188
+Together, they give the target impedance.
+
+8
+00:00:28,008 --> 00:00:30,963
+The blue curve is your
+supply with its capacitors.
+
+9
+00:00:30,983 --> 00:00:32,926
+The orange curve is without them.
+
+10
+00:00:32,946 --> 00:00:35,246
+Keep blue below the dashed target line.
+
+11
+00:00:35,618 --> 00:00:41,406
+The target is 165 milliohms, and
+this board meets it up to 6.4 MHz.
+
+12
+00:00:41,778 --> 00:00:44,912
+Every capacitor is listed
+with its series resistance,
+
+13
+00:00:44,932 --> 00:00:48,125
+its inductance, and the
+frequency where it works best.
+
+14
+00:00:49,884 --> 00:00:52,342
+This tab shows each capacitor on its own.
+
+15
+00:00:52,362 --> 00:00:53,914
+Every one makes a V shape.
+
+16
+00:00:53,934 --> 00:00:56,513
+The bottom of the V is
+where it helps most.
+
+17
+00:00:56,884 --> 00:01:01,423
+The 3D view shows noise across the
+supply plane at its main resonance.
+
+18
+00:01:01,443 --> 00:01:03,182
+Bright areas move the most.
+
+19
+00:01:05,001 --> 00:01:07,476
+The 2D view shows the same map from above.
+
+20
+00:01:07,496 --> 00:01:10,744
+It helps you decide where the
+next capacitor should go.
+
+21
+00:01:11,115 --> 00:01:14,239
+You can test changes
+without touching the board.
+
+22
+00:01:14,259 --> 00:01:17,121
+Let's leave out C3 and
+C6, and run it again.
+
+23
+00:01:19,941 --> 00:01:22,614
+Now it only meets the target up to 5 MHz.
+
+24
+00:01:22,634 --> 00:01:25,372
+So those two parts were doing useful work.
+
+25
+00:01:27,090 --> 00:01:31,055
+Above roughly 50 to 100 MHz, the
+chip's own package takes over,
+
+26
+00:01:31,075 --> 00:01:34,787
+so don't chase that part of the
+curve with more capacitors.

@@ -1,0 +1,125 @@
+1
+00:00:03,601 --> 00:00:05,415
+The fast tools use formulas.
+
+2
+00:00:05,435 --> 00:00:08,430
+For the few nets that
+really matter, BoardWave
+
+3
+00:00:08,450 --> 00:00:11,050
+can solve the full physics with openEMS.
+
+4
+00:00:11,070 --> 00:00:12,885
+And you can watch it happen.
+
+5
+00:00:13,256 --> 00:00:14,193
+Choose Full wave.
+
+6
+00:00:14,213 --> 00:00:18,472
+Pick your net, then add a second net if
+you'd like to see crosstalk as well.
+
+7
+00:00:18,843 --> 00:00:23,379
+BoardWave cuts out the area around both
+nets, and builds the mesh for you.
+
+8
+00:00:23,399 --> 00:00:27,073
+A lower top frequency, or a
+smaller margin, makes it faster.
+
+9
+00:00:30,338 --> 00:00:34,386
+Press Run, and the wave appears
+while it's still being calculated.
+
+10
+00:00:34,406 --> 00:00:38,022
+Blue and red are the electric
+field, moving down the trace.
+
+11
+00:00:38,042 --> 00:00:41,905
+The status bar shows the progress,
+and Stop ends the run early.
+
+12
+00:00:42,557 --> 00:00:46,963
+When it's finished, the wave plays again
+from the start, smoothly this time.
+
+13
+00:00:46,983 --> 00:00:49,467
+Watch the pulse move
+along the first trace,
+
+14
+00:00:49,487 --> 00:00:51,680
+and pull a weaker one along beside it.
+
+15
+00:00:54,500 --> 00:00:58,168
+Here's the same wave in 3D,
+drawn just above the copper.
+
+16
+00:00:58,188 --> 00:01:00,407
+Drag to look at it from any angle.
+
+17
+00:01:03,825 --> 00:01:05,826
+The S-parameters are below.
+
+18
+00:01:05,846 --> 00:01:08,073
+S11 is the part that reflects.
+
+19
+00:01:08,093 --> 00:01:11,068
+Below minus 10 dB is fine for most uses.
+
+20
+00:01:11,088 --> 00:01:15,486
+S21 is the part that arrives,
+and closer to zero is better.
+
+21
+00:01:15,872 --> 00:01:19,104
+S31 and S41 are the
+crosstalk into the second
+
+22
+00:01:19,124 --> 00:01:21,777
+net, at the near end and the far end.
+
+23
+00:01:22,154 --> 00:01:24,457
+The Show list also has near field maps.
+
+24
+00:01:24,477 --> 00:01:26,422
+Let's look at the magnetic field.
+
+25
+00:01:28,274 --> 00:01:31,413
+This comes from the full
+simulation, so it includes the
+
+26
+00:01:31,433 --> 00:01:34,285
+reflections, and the coupling
+between both traces.
+
+27
+00:01:34,656 --> 00:01:36,896
+Use the fast tools on every net first.
+
+28
+00:01:36,916 --> 00:01:39,097
+Then confirm your critical ones here.

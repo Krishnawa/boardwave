@@ -1,0 +1,1461 @@
+1
+00:00:03,600 --> 00:00:05,059
+Welcome to BoardWave.
+
+2
+00:00:05,080 --> 00:00:09,710
+It's a free, open source program
+for Linux that shows how signals,
+
+3
+00:00:09,730 --> 00:00:14,007
+power and fields behave on your
+KiCad board, in 3D and in 2D.
+
+4
+00:00:14,378 --> 00:00:19,030
+Before you open a board, fill its copper
+zones in KiCad. Press B, then save.
+
+5
+00:00:19,050 --> 00:00:21,859
+Zones that aren't filled
+will be missing here.
+
+6
+00:00:22,233 --> 00:00:24,978
+Click Open board, and
+choose your KiCad file.
+
+7
+00:00:24,998 --> 00:00:28,112
+I'm using the demo board
+that comes with BoardWave.
+
+8
+00:00:30,932 --> 00:00:35,229
+The tools are on the left, in three
+groups: signals, power, and fields.
+
+9
+00:00:35,603 --> 00:00:39,369
+Below them are the inputs for the tool
+you've chosen, and the Run button.
+
+10
+00:00:39,741 --> 00:00:43,066
+Your board is in the centre,
+with room for plots underneath.
+
+11
+00:00:43,085 --> 00:00:45,575
+The numbers and warnings
+appear on the right.
+
+12
+00:00:45,951 --> 00:00:48,423
+In the 3D view, drag to turn the board.
+
+13
+00:00:51,243 --> 00:00:54,375
+Scroll to zoom. And hold Shift
+while you drag to move it.
+
+14
+00:00:57,195 --> 00:00:59,018
+The 2D view looks straight down.
+
+15
+00:00:59,039 --> 00:01:01,783
+Scroll to zoom in on the
+point under your mouse.
+
+16
+00:01:03,829 --> 00:01:07,225
+Click on a trace, and its net goes
+straight into the current tool.
+
+17
+00:01:07,245 --> 00:01:09,245
+That's quicker than searching the list.
+
+18
+00:01:09,615 --> 00:01:12,091
+The Copper list shows one layer at a time.
+
+19
+00:01:12,111 --> 00:01:15,716
+This is the ground plane, and
+you can see a slot cut into it.
+
+20
+00:01:18,537 --> 00:01:21,370
+One last thing before you
+simulate. Click Stackup.
+
+21
+00:01:21,742 --> 00:01:24,989
+These are the layer thicknesses,
+and the material values.
+
+22
+00:01:25,009 --> 00:01:27,968
+They set every impedance
+and every delay, so compare
+
+23
+00:01:27,989 --> 00:01:30,376
+them with the sheet from your board maker.
+
+24
+00:01:30,754 --> 00:01:32,727
+You can change a value right here.
+
+25
+00:01:32,746 --> 00:01:34,662
+It never changes your KiCad file.
+
+26
+00:01:36,697 --> 00:01:40,406
+That's the tour. In the next videos,
+we'll take the tools one at a time.
+
+27
+00:01:50,239 --> 00:01:53,234
+Every fast signal depends
+on its trace impedance.
+
+28
+00:01:53,254 --> 00:01:56,250
+In this video, we'll find
+out what a trace really
+
+29
+00:01:56,269 --> 00:01:58,956
+measures, and which
+width gives you 50 ohms.
+
+30
+00:01:59,328 --> 00:02:02,635
+Choose Trace impedance. The
+board stays in the 3D view.
+
+31
+00:02:02,655 --> 00:02:06,870
+On the left, pick the copper layer,
+then type the width of your trace.
+
+32
+00:02:07,240 --> 00:02:10,085
+I'll use 0.36 mm on the top layer.
+
+33
+00:02:10,104 --> 00:02:16,151
+Leave the wanted impedance at 50 Ω,
+and look at frequencies up to 6 GHz.
+
+34
+00:02:18,971 --> 00:02:21,775
+BoardWave switches to the
+2D view, because this
+
+35
+00:02:21,795 --> 00:02:24,478
+result is a vertical
+slice through the board.
+
+36
+00:02:24,849 --> 00:02:27,457
+This is the electric
+field around the trace.
+
+37
+00:02:27,478 --> 00:02:30,503
+Bright means strong, and
+the arrows show direction.
+
+38
+00:02:30,524 --> 00:02:33,968
+The field is strongest at the
+edges of the trace, and most
+
+39
+00:02:33,987 --> 00:02:37,372
+of it stays between the trace
+and the ground plane below.
+
+40
+00:02:37,745 --> 00:02:39,862
+The numbers are on the right.
+
+41
+00:02:39,883 --> 00:02:43,400
+This trace is 47.6 Ω, so
+it's a little too wide.
+
+42
+00:02:43,770 --> 00:02:49,896
+Look at the last line. A width of
+0.328 mm would give exactly 50 Ω.
+
+43
+00:02:50,270 --> 00:02:52,941
+The first plot is
+impedance over frequency.
+
+44
+00:02:52,961 --> 00:02:55,944
+Move the mouse along a
+curve to read its values.
+
+45
+00:02:57,771 --> 00:03:00,114
+The next tab is loss over frequency.
+
+46
+00:03:00,134 --> 00:03:04,578
+Loss climbs with frequency, which
+matters on long, fast connections.
+
+47
+00:03:06,326 --> 00:03:09,223
+And the third tab shows
+impedance against width.
+
+48
+00:03:09,243 --> 00:03:13,721
+Follow the curve to where it meets the
+50 Ω line, and read off your width.
+
+49
+00:03:14,091 --> 00:03:17,608
+Let's check it. Type 0.328, and run again.
+
+50
+00:03:18,751 --> 00:03:19,052
+50 Ω.
+
+51
+00:03:19,072 --> 00:03:22,137
+If there's ground copper
+beside the trace, enter
+
+52
+00:03:22,156 --> 00:03:25,091
+that gap too, because it
+lowers the impedance.
+
+53
+00:03:27,122 --> 00:03:30,108
+These figures are only as good
+as your stackup, so check
+
+54
+00:03:30,129 --> 00:03:32,685
+the layer thickness with
+your board maker first.
+
+55
+00:03:42,455 --> 00:03:44,748
+A signal takes time to cross your board.
+
+56
+00:03:44,769 --> 00:03:47,987
+In this video, we'll watch an
+edge travel along a trace,
+
+57
+00:03:48,007 --> 00:03:51,457
+measure its delay, and see what
+happens without termination.
+
+58
+00:03:51,829 --> 00:03:53,979
+Choose Wave propagation and delay.
+
+59
+00:03:54,000 --> 00:03:57,685
+Pick the net, and BoardWave
+fills in the pads at each end.
+
+60
+00:03:58,055 --> 00:04:00,897
+The rise time comes from
+your driver's datasheet.
+
+61
+00:04:00,918 --> 00:04:03,293
+It matters more than the clock frequency.
+
+62
+00:04:03,312 --> 00:04:04,927
+I'll keep half a nanosecond.
+
+63
+00:04:07,747 --> 00:04:12,129
+Here's the edge in 3D. The colour is
+the voltage along the clock trace.
+
+64
+00:04:12,149 --> 00:04:14,671
+It starts on the top layer, dives through
+
+65
+00:04:14,692 --> 00:04:17,089
+a via to the bottom, and comes back up.
+
+66
+00:04:19,909 --> 00:04:22,539
+The 2D view shows the
+same wave from above.
+
+67
+00:04:22,560 --> 00:04:26,485
+Press Pause, then drag the slider
+to move through time yourself.
+
+68
+00:04:28,069 --> 00:04:31,033
+The delay is 371 ps for 56 mm.
+
+69
+00:04:31,052 --> 00:04:34,712
+That's about half the speed of light.
+
+70
+00:04:35,082 --> 00:04:37,339
+This line tells you when to worry.
+
+71
+00:04:37,360 --> 00:04:41,223
+With this edge, a net longer
+than 13 mm needs termination.
+
+72
+00:04:41,594 --> 00:04:46,002
+Below, the blue curve is the driver
+end, and the orange curve is the load.
+
+73
+00:04:46,023 --> 00:04:48,158
+The space between them is the delay.
+
+74
+00:04:49,872 --> 00:04:53,754
+The second tab freezes the voltage
+along the net at several moments.
+
+75
+00:04:55,663 --> 00:04:57,072
+Now let's break it.
+
+76
+00:04:57,091 --> 00:05:01,959
+A fast chip output might be 15 Ω,
+driving a high impedance input.
+
+77
+00:05:01,980 --> 00:05:05,343
+Type 15 for the driver,
+and 1e6 for the load.
+
+78
+00:05:08,163 --> 00:05:10,776
+Now the signal overshoots
+and rings, because the
+
+79
+00:05:10,795 --> 00:05:13,461
+edge bounces back and forth
+between the two ends.
+
+80
+00:05:16,021 --> 00:05:20,321
+A series resistor near the driver,
+or a slower edge, will calm it down.
+
+81
+00:05:20,341 --> 00:05:23,057
+Change the values and
+try it on your own net.
+
+82
+00:05:32,855 --> 00:05:35,539
+TDR stands for time domain reflectometry.
+
+83
+00:05:35,559 --> 00:05:40,353
+It sends a fast step down a trace, and
+reads the impedance from the echo.
+
+84
+00:05:40,373 --> 00:05:43,651
+Let's use it to find a
+hidden fault on this board.
+
+85
+00:05:44,022 --> 00:05:46,530
+Choose TDR impedance, and pick the net.
+
+86
+00:05:46,550 --> 00:05:49,384
+This one crosses a slot
+in the ground plane.
+
+87
+00:05:49,756 --> 00:05:53,500
+The step edge is 35 ps,
+like a real instrument.
+
+88
+00:05:53,519 --> 00:05:56,540
+Shorter edges can see smaller details.
+
+89
+00:05:59,360 --> 00:06:02,357
+In 3D, the trace is
+coloured by its impedance.
+
+90
+00:06:02,377 --> 00:06:07,276
+Most of it is even, but one short section
+stands out, right above the slot.
+
+91
+00:06:10,096 --> 00:06:14,525
+In the 2D view, you can see exactly
+where it is. Scroll to zoom in on it.
+
+92
+00:06:14,899 --> 00:06:16,316
+This is the TDR curve.
+
+93
+00:06:16,336 --> 00:06:19,257
+Orange is the real
+impedance of each section,
+
+94
+00:06:19,277 --> 00:06:22,002
+and blue is what an instrument would read.
+
+95
+00:06:22,373 --> 00:06:27,173
+Flat is good. A bump upwards means a
+narrow section, or a missing plane.
+
+96
+00:06:27,193 --> 00:06:30,386
+A dip means extra capacitance,
+or a wider trace.
+
+97
+00:06:30,758 --> 00:06:34,860
+The highest reading is 85 Ω,
+but the slot is really 109.
+
+98
+00:06:34,880 --> 00:06:39,570
+The edge is too slow to see all
+of it, so the peak gets blurred.
+
+99
+00:06:39,943 --> 00:06:43,811
+The table lists each section, with
+its position, length and impedance.
+
+100
+00:06:45,453 --> 00:06:47,701
+The other tabs show S-parameters.
+
+101
+00:06:47,721 --> 00:06:51,205
+S11 is what reflects, and
+S21 is what gets through.
+
+102
+00:06:53,006 --> 00:06:56,049
+And this one is the input
+impedance over frequency.
+
+103
+00:06:56,421 --> 00:07:00,134
+To fix this board, close the slot,
+or route the trace around it.
+
+104
+00:07:09,906 --> 00:07:14,594
+When two traces run side by side, a
+signal on one puts noise on the other.
+
+105
+00:07:14,615 --> 00:07:17,776
+That's crosstalk. Let's
+scan a whole board for it.
+
+106
+00:07:18,146 --> 00:07:23,073
+Choose Crosstalk map. Leave both nets
+on any, so BoardWave checks every pair.
+
+107
+00:07:23,093 --> 00:07:25,900
+Then set the rise time
+and the signal swing.
+
+108
+00:07:28,721 --> 00:07:30,264
+Here's the heat map in 3D.
+
+109
+00:07:30,284 --> 00:07:33,454
+Bright traces pick up the
+most from their neighbours.
+
+110
+00:07:33,474 --> 00:07:35,801
+On this board, two data lines light up.
+
+111
+00:07:38,621 --> 00:07:41,238
+Switch to 2D, and scroll in.
+
+112
+00:07:41,259 --> 00:07:48,021
+DATA0 and DATA1 run close together
+for 43 mm, with a gap of only 0.2 mm.
+
+113
+00:07:48,396 --> 00:07:50,949
+The worst pair is named here.
+
+114
+00:07:50,969 --> 00:07:55,650
+DATA1 puts 256 mV of noise
+on DATA0, at the near end.
+
+115
+00:07:56,021 --> 00:07:57,897
+The near end is beside the driver.
+
+116
+00:07:57,918 --> 00:08:00,352
+The far end is at the
+other end of the line.
+
+117
+00:08:00,723 --> 00:08:04,637
+The table sorts every pair from worst
+to best, so you know where to start.
+
+118
+00:08:05,007 --> 00:08:08,064
+And the plot shows the noise
+as it arrives on the victim.
+
+119
+00:08:08,923 --> 00:08:10,770
+Slower edges make less noise.
+
+120
+00:08:10,790 --> 00:08:14,314
+Let's change the rise time
+from half a nanosecond to 2.
+
+121
+00:08:17,134 --> 00:08:18,074
+The noise drops.
+
+122
+00:08:18,094 --> 00:08:22,877
+You can also widen the gap, bring the
+plane closer, or shorten the parallel run.
+
+123
+00:08:23,248 --> 00:08:27,384
+One limit to remember. This map only
+counts traces on the same layer.
+
+124
+00:08:27,403 --> 00:08:30,515
+For coupling between layers,
+use the full wave tool.
+
+125
+00:08:40,306 --> 00:08:44,337
+Copper has resistance, so your chip
+never gets the full supply voltage.
+
+126
+00:08:44,358 --> 00:08:46,735
+In this video, we'll measure the drop, and
+
+127
+00:08:46,754 --> 00:08:48,903
+see where the current crowds together.
+
+128
+00:08:49,274 --> 00:08:51,503
+Choose DC drop and current density.
+
+129
+00:08:51,523 --> 00:08:54,459
+Set the supply net, and
+the pad that feeds it.
+
+130
+00:08:54,479 --> 00:08:56,580
+Here that's the regulator output.
+
+131
+00:08:56,951 --> 00:08:59,162
+Now write the loads as pad = amps.
+
+132
+00:08:59,182 --> 00:09:02,245
+This chip draws 1 amp
+through each of two pins.
+
+133
+00:09:02,615 --> 00:09:06,387
+To include the ground path, fill in
+the return fields in the same way.
+
+134
+00:09:09,206 --> 00:09:12,177
+In 3D, you see the supply
+voltage on the copper.
+
+135
+00:09:12,197 --> 00:09:15,543
+It falls as the current moves
+away from the regulator.
+
+136
+00:09:15,913 --> 00:09:19,709
+Open the Show list, and choose
+current density on the inner plane.
+
+137
+00:09:19,729 --> 00:09:21,269
+Then switch to the 2D view.
+
+138
+00:09:22,714 --> 00:09:24,801
+Bright areas carry the most current.
+
+139
+00:09:24,821 --> 00:09:27,493
+It spreads out across
+the plane, then squeezes
+
+140
+00:09:27,513 --> 00:09:29,600
+together at the vias near each part.
+
+141
+00:09:29,970 --> 00:09:32,772
+The Copper list next to it
+shows one layer at a time.
+
+142
+00:09:33,144 --> 00:09:35,792
+The supply path is about 3 milliohms.
+
+143
+00:09:35,812 --> 00:09:38,677
+With 2 amps flowing, and the ground side
+
+144
+00:09:38,697 --> 00:09:41,706
+included, the chip loses 10.8 mV in total.
+
+145
+00:09:42,076 --> 00:09:44,821
+This yellow warning
+means a narrow piece of
+
+146
+00:09:44,841 --> 00:09:47,648
+copper passes 35 amps
+per square millimetre.
+
+147
+00:09:47,668 --> 00:09:49,512
+Short necks can survive that.
+
+148
+00:09:49,532 --> 00:09:52,274
+Treat it as a place to
+look, not a failure.
+
+149
+00:09:55,095 --> 00:09:57,622
+To lower the drop, widen
+the copper, or add
+
+150
+00:09:57,642 --> 00:10:00,168
+more vias where the
+current changes layers.
+
+151
+00:10:09,940 --> 00:10:12,331
+When a chip suddenly
+needs more current, the
+
+152
+00:10:12,350 --> 00:10:14,577
+capacitors and planes have to deliver it.
+
+153
+00:10:14,598 --> 00:10:17,099
+This tool shows whether
+yours are good enough.
+
+154
+00:10:17,470 --> 00:10:20,064
+Choose Supply impedance and capacitors.
+
+155
+00:10:20,084 --> 00:10:24,620
+BoardWave finds every capacitor
+between supply and ground by itself.
+
+156
+00:10:24,992 --> 00:10:29,149
+You set the supply voltage, the ripple
+you can allow, and the load step.
+
+157
+00:10:29,170 --> 00:10:31,528
+Together, they give the target impedance.
+
+158
+00:10:34,348 --> 00:10:37,302
+The blue curve is your
+supply with its capacitors.
+
+159
+00:10:37,322 --> 00:10:39,266
+The orange curve is without them.
+
+160
+00:10:39,286 --> 00:10:41,586
+Keep blue below the dashed target line.
+
+161
+00:10:41,958 --> 00:10:47,745
+The target is 165 milliohms, and
+this board meets it up to 6.4 MHz.
+
+162
+00:10:48,118 --> 00:10:51,252
+Every capacitor is listed
+with its series resistance,
+
+163
+00:10:51,272 --> 00:10:54,465
+its inductance, and the
+frequency where it works best.
+
+164
+00:10:56,224 --> 00:10:58,682
+This tab shows each capacitor on its own.
+
+165
+00:10:58,701 --> 00:11:00,254
+Every one makes a V shape.
+
+166
+00:11:00,274 --> 00:11:02,853
+The bottom of the V is
+where it helps most.
+
+167
+00:11:03,224 --> 00:11:07,763
+The 3D view shows noise across the
+supply plane at its main resonance.
+
+168
+00:11:07,783 --> 00:11:09,522
+Bright areas move the most.
+
+169
+00:11:11,341 --> 00:11:13,816
+The 2D view shows the same map from above.
+
+170
+00:11:13,836 --> 00:11:17,084
+It helps you decide where the
+next capacitor should go.
+
+171
+00:11:17,455 --> 00:11:20,579
+You can test changes
+without touching the board.
+
+172
+00:11:20,599 --> 00:11:23,461
+Let's leave out C3 and
+C6, and run it again.
+
+173
+00:11:26,281 --> 00:11:28,954
+Now it only meets the target up to 5 MHz.
+
+174
+00:11:28,974 --> 00:11:31,711
+So those two parts were doing useful work.
+
+175
+00:11:33,430 --> 00:11:37,394
+Above roughly 50 to 100 MHz, the
+chip's own package takes over,
+
+176
+00:11:37,415 --> 00:11:41,127
+so don't chase that part of the
+curve with more capacitors.
+
+177
+00:11:50,906 --> 00:11:53,059
+Filters look perfect in a textbook.
+
+178
+00:11:53,079 --> 00:11:56,286
+Real capacitors and inductors
+don't behave that way.
+
+179
+00:11:56,306 --> 00:11:58,210
+This tool shows the difference.
+
+180
+00:11:58,581 --> 00:12:00,024
+Choose Filter response.
+
+181
+00:12:00,044 --> 00:12:04,414
+It doesn't need a board, so it draws
+plots instead of a 3D or 2D map.
+
+182
+00:12:04,798 --> 00:12:09,005
+Pick a type. C is a single
+capacitor. LC adds an inductor.
+
+183
+00:12:09,025 --> 00:12:12,868
+And CLC, the pi filter, has
+a capacitor on each side.
+
+184
+00:12:13,239 --> 00:12:14,669
+Then enter the parts.
+
+185
+00:12:14,689 --> 00:12:19,089
+ESR and ESL are the capacitor's
+stray resistance and inductance.
+
+186
+00:12:19,109 --> 00:12:21,437
+You'll find them in its datasheet.
+
+187
+00:12:24,504 --> 00:12:26,924
+The orange line is the textbook filter.
+
+188
+00:12:26,944 --> 00:12:29,364
+The blue line includes the stray parts.
+
+189
+00:12:29,384 --> 00:12:31,365
+Higher means more noise removed.
+
+190
+00:12:31,736 --> 00:12:33,336
+They agree at low frequency.
+
+191
+00:12:33,356 --> 00:12:37,443
+Then the real filter reaches its best
+point, and gets worse from there.
+
+192
+00:12:37,816 --> 00:12:40,842
+The capacitor's
+self-resonance is 20.5 MHz.
+
+193
+00:12:40,862 --> 00:12:46,226
+Above that, it acts like an inductor,
+so adding more capacitance won't help.
+
+194
+00:12:46,597 --> 00:12:49,105
+What does help is lower ESL.
+
+195
+00:12:49,125 --> 00:12:53,079
+Let's change it from
+0.6 to 0.2 nanohenries.
+
+196
+00:12:55,836 --> 00:13:00,165
+The real curve now stays closer to
+the ideal one at high frequency.
+
+197
+00:13:00,185 --> 00:13:04,967
+A smaller package, or a shorter path
+to ground, does this on a real board.
+
+198
+00:13:05,338 --> 00:13:07,826
+Now switch to a single
+capacitor, and compare.
+
+199
+00:13:10,598 --> 00:13:13,927
+It's simpler and cheaper, but
+it removes far less noise.
+
+200
+00:13:13,947 --> 00:13:16,141
+Now you can choose with real numbers.
+
+201
+00:13:25,912 --> 00:13:30,099
+When many outputs switch at the same
+moment, the chip's own ground jumps.
+
+202
+00:13:30,119 --> 00:13:34,190
+That's ground bounce, and it can make
+a quiet pin look like it changed.
+
+203
+00:13:34,561 --> 00:13:35,773
+Here's our chip, U2.
+
+204
+00:13:35,793 --> 00:13:40,027
+Its ground pins reach the ground
+plane through short tracks and vias.
+
+205
+00:13:40,047 --> 00:13:42,123
+Every one of them adds inductance.
+
+206
+00:13:44,943 --> 00:13:48,548
+In 2D, zoom in to see the pads
+and the vias beside them.
+
+207
+00:13:48,568 --> 00:13:50,555
+The closer the via, the better.
+
+208
+00:13:52,578 --> 00:13:54,119
+Now choose Ground bounce.
+
+209
+00:13:54,139 --> 00:13:58,678
+Select the chip, then say how many
+outputs switch together, and how fast.
+
+210
+00:13:59,049 --> 00:14:01,783
+Package inductance comes
+from the datasheet.
+
+211
+00:14:01,803 --> 00:14:04,412
+3 nanohenries per pin is a starting value.
+
+212
+00:14:07,232 --> 00:14:11,767
+The blue curve is the chip's ground,
+measured against the board's ground.
+
+213
+00:14:11,787 --> 00:14:16,198
+The dashed line is 0.8 volts, where
+a low input can start to look high.
+
+214
+00:14:16,571 --> 00:14:21,439
+With 8 outputs, the peak is
+1084 mV. That's over the limit.
+
+215
+00:14:23,052 --> 00:14:25,925
+The second tab shows how
+the peak grows with every
+
+216
+00:14:25,945 --> 00:14:28,645
+extra output, so you can
+see how many are safe.
+
+217
+00:14:29,017 --> 00:14:30,736
+Let's switch 4 at a time instead.
+
+218
+00:14:33,850 --> 00:14:37,320
+662 mV, which is back below the limit.
+
+219
+00:14:37,691 --> 00:14:41,135
+You can also place ground vias
+closer to the pins, choose
+
+220
+00:14:41,155 --> 00:14:44,051
+a slower drive setting,
+or add series resistors.
+
+221
+00:14:53,822 --> 00:14:55,027
+Fast clocks radiate.
+
+222
+00:14:55,047 --> 00:14:58,946
+This tool shows the electric and
+magnetic fields just above your
+
+223
+00:14:58,966 --> 00:15:02,681
+board, and estimates how close
+you are to the emission limit.
+
+224
+00:15:03,052 --> 00:15:06,088
+Choose Near field and emissions,
+and pick a clock net.
+
+225
+00:15:06,459 --> 00:15:09,167
+Set the clock frequency,
+the rise time, and
+
+226
+00:15:09,187 --> 00:15:11,769
+how far above the board you want to look.
+
+227
+00:15:11,789 --> 00:15:14,878
+1 mm is about where a near
+field probe would sit.
+
+228
+00:15:17,698 --> 00:15:22,262
+This is the magnetic field, or H-field,
+floating above the board in 3D.
+
+229
+00:15:22,282 --> 00:15:24,974
+It follows the current in the clock trace.
+
+230
+00:15:26,785 --> 00:15:29,027
+In 2D, you can see it fade in the middle.
+
+231
+00:15:29,047 --> 00:15:33,165
+That's where the trace moves to the
+bottom layer, and the planes shield it.
+
+232
+00:15:35,985 --> 00:15:39,784
+Use the Show list to switch to
+the electric field, or E-field.
+
+233
+00:15:39,804 --> 00:15:42,988
+This one follows the voltage
+instead of the current.
+
+234
+00:15:45,751 --> 00:15:48,982
+The plot estimates the
+radiation 3 metres away.
+
+235
+00:15:49,002 --> 00:15:54,100
+The orange line is the CISPR 32 class
+B limit, for equipment used at home.
+
+236
+00:15:54,471 --> 00:15:59,250
+The closest point is 12 dB
+below the limit, at 150 MHz.
+
+237
+00:15:59,620 --> 00:16:04,235
+Now make the edge slower. Change
+the rise time from 1 to 3 ns.
+
+238
+00:16:07,055 --> 00:16:12,533
+That gives 17 dB of room. We gained
+5 dB without moving a single trace.
+
+239
+00:16:12,905 --> 00:16:16,478
+Please read this note. The
+estimate covers one net only.
+
+240
+00:16:16,498 --> 00:16:19,108
+Cables often radiate more than traces, so
+
+241
+00:16:19,128 --> 00:16:21,803
+this can't promise a pass in the test lab.
+
+242
+00:16:21,823 --> 00:16:25,268
+Use it to compare layouts,
+and to find your worst net.
+
+243
+00:16:35,039 --> 00:16:36,853
+The fast tools use formulas.
+
+244
+00:16:36,873 --> 00:16:39,868
+For the few nets that
+really matter, BoardWave
+
+245
+00:16:39,888 --> 00:16:42,488
+can solve the full physics with openEMS.
+
+246
+00:16:42,508 --> 00:16:44,323
+And you can watch it happen.
+
+247
+00:16:44,694 --> 00:16:45,631
+Choose Full wave.
+
+248
+00:16:45,651 --> 00:16:49,910
+Pick your net, then add a second net if
+you'd like to see crosstalk as well.
+
+249
+00:16:50,281 --> 00:16:54,817
+BoardWave cuts out the area around both
+nets, and builds the mesh for you.
+
+250
+00:16:54,837 --> 00:16:58,511
+A lower top frequency, or a
+smaller margin, makes it faster.
+
+251
+00:17:01,776 --> 00:17:05,824
+Press Run, and the wave appears
+while it's still being calculated.
+
+252
+00:17:05,844 --> 00:17:09,460
+Blue and red are the electric
+field, moving down the trace.
+
+253
+00:17:09,480 --> 00:17:13,343
+The status bar shows the progress,
+and Stop ends the run early.
+
+254
+00:17:13,995 --> 00:17:18,401
+When it's finished, the wave plays again
+from the start, smoothly this time.
+
+255
+00:17:18,421 --> 00:17:20,905
+Watch the pulse move
+along the first trace,
+
+256
+00:17:20,925 --> 00:17:23,118
+and pull a weaker one along beside it.
+
+257
+00:17:25,938 --> 00:17:29,606
+Here's the same wave in 3D,
+drawn just above the copper.
+
+258
+00:17:29,626 --> 00:17:31,845
+Drag to look at it from any angle.
+
+259
+00:17:35,263 --> 00:17:37,264
+The S-parameters are below.
+
+260
+00:17:37,284 --> 00:17:39,511
+S11 is the part that reflects.
+
+261
+00:17:39,531 --> 00:17:42,506
+Below minus 10 dB is fine for most uses.
+
+262
+00:17:42,526 --> 00:17:46,924
+S21 is the part that arrives,
+and closer to zero is better.
+
+263
+00:17:47,310 --> 00:17:50,542
+S31 and S41 are the
+crosstalk into the second
+
+264
+00:17:50,562 --> 00:17:53,215
+net, at the near end and the far end.
+
+265
+00:17:53,592 --> 00:17:55,895
+The Show list also has near field maps.
+
+266
+00:17:55,915 --> 00:17:57,860
+Let's look at the magnetic field.
+
+267
+00:17:59,712 --> 00:18:02,851
+This comes from the full
+simulation, so it includes the
+
+268
+00:18:02,871 --> 00:18:05,723
+reflections, and the coupling
+between both traces.
+
+269
+00:18:06,094 --> 00:18:08,334
+Use the fast tools on every net first.
+
+270
+00:18:08,354 --> 00:18:10,535
+Then confirm your critical ones here.
+
+271
+00:18:20,305 --> 00:18:25,143
+In this video, we'll design a 2.45
+GHz antenna from nothing, tune it
+
+272
+00:18:25,163 --> 00:18:29,644
+with a real field simulation, and
+save it as a KiCad footprint.
+
+273
+00:18:30,015 --> 00:18:32,925
+Choose Antenna design. It
+doesn't use your board.
+
+274
+00:18:32,945 --> 00:18:35,914
+You can build a patch, a
+dipole, or an inverted F.
+
+275
+00:18:36,285 --> 00:18:39,647
+Enter the frequency,
+then the board material:
+
+276
+00:18:39,667 --> 00:18:42,352
+its εr, thickness, and loss tangent.
+
+277
+00:18:42,372 --> 00:18:44,682
+The defaults fit ordinary FR-4.
+
+278
+00:18:45,053 --> 00:18:47,974
+Sizes only gives a textbook
+answer straight away.
+
+279
+00:18:47,994 --> 00:18:52,175
+We'll use Simulate and tune, which
+checks the result, and corrects it.
+
+280
+00:18:55,393 --> 00:18:58,769
+openEMS now simulates the
+antenna, looks at where it
+
+281
+00:18:58,789 --> 00:19:01,838
+resonates, changes its
+length, and tries again.
+
+282
+00:19:01,858 --> 00:19:03,862
+It does this up to three times.
+
+283
+00:19:03,882 --> 00:19:07,258
+This run took about a minute,
+and it's sped up here.
+
+284
+00:19:10,528 --> 00:19:15,002
+Here's the finished antenna in 3D, with
+the current flowing on its surface.
+
+285
+00:19:15,022 --> 00:19:16,561
+Bright means more current.
+
+286
+00:19:18,426 --> 00:19:22,760
+The 2D view shows the exact copper
+shape, with sizes in millimetres.
+
+287
+00:19:23,131 --> 00:19:25,656
+On the right, you can
+see how well it matches,
+
+288
+00:19:25,676 --> 00:19:28,090
+its bandwidth, its gain,
+and its efficiency.
+
+289
+00:19:28,461 --> 00:19:32,351
+The match plot should dip below
+minus 10 dB at your frequency.
+
+290
+00:19:32,371 --> 00:19:34,054
+Deeper and wider is better.
+
+291
+00:19:35,713 --> 00:19:39,619
+And the radiation pattern shows
+which directions the antenna covers.
+
+292
+00:19:40,990 --> 00:19:43,276
+When you're happy, click Save footprint.
+
+293
+00:19:43,296 --> 00:19:46,505
+Choose a folder, and add the
+file to your KiCad library.
+
+294
+00:19:48,215 --> 00:19:51,753
+A case, a battery, or a hand
+nearby will shift the frequency.
+
+295
+00:19:51,773 --> 00:19:55,079
+So leave room for a matching
+network on your first board.
+
+296
+00:20:04,849 --> 00:20:07,023
+You've found something worth sharing.
+
+297
+00:20:07,043 --> 00:20:09,869
+Here's how to get your
+results out of BoardWave,
+
+298
+00:20:09,889 --> 00:20:12,062
+for a report, a video, or a 3D model.
+
+299
+00:20:12,528 --> 00:20:16,691
+First, run any analysis. Then click
+Save results, and choose a folder.
+
+300
+00:20:19,511 --> 00:20:22,851
+You get every map and plot
+as an image, every curve as
+
+301
+00:20:22,871 --> 00:20:26,150
+a CSV file for your spreadsheet,
+and a short summary.
+
+302
+00:20:26,520 --> 00:20:29,892
+If the result moves, like
+this wave, click Save movie.
+
+303
+00:20:29,912 --> 00:20:33,536
+It writes an animated GIF,
+ready for a web page or a chat.
+
+304
+00:20:39,730 --> 00:20:42,672
+For a proper render,
+click Export to Blender.
+
+305
+00:20:42,692 --> 00:20:46,555
+The board and the result on
+screen are saved as a 3D model.
+
+306
+00:20:48,192 --> 00:20:52,549
+The export includes a script that sets
+up the materials, lights and camera.
+
+307
+00:20:52,569 --> 00:20:55,760
+Run it in Blender, and you
+get a picture like this one.
+
+308
+00:20:57,331 --> 00:21:01,636
+To check how the board fits in its
+case, click Export to FreeCAD.
+
+309
+00:21:01,656 --> 00:21:05,495
+This writes a STEP file, which
+most CAD programs can open.
+
+310
+00:21:05,515 --> 00:21:08,555
+It needs KiCad installed
+on the same computer.
+
+311
+00:21:08,927 --> 00:21:11,375
+BoardWave also runs from the command line,
+
+312
+00:21:11,395 --> 00:21:14,959
+so you can check a board from a
+script. The manual shows how.
+
+313
+00:21:15,330 --> 00:21:17,056
+That's every tool in BoardWave.
+
+314
+00:21:17,076 --> 00:21:20,210
+Thanks for watching, and good
+luck with your next board.

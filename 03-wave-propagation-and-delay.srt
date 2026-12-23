@@ -1,0 +1,123 @@
+1
+00:00:03,600 --> 00:00:05,893
+A signal takes time to cross your board.
+
+2
+00:00:05,913 --> 00:00:09,132
+In this video, we'll watch an
+edge travel along a trace,
+
+3
+00:00:09,152 --> 00:00:12,602
+measure its delay, and see what
+happens without termination.
+
+4
+00:00:12,973 --> 00:00:15,124
+Choose Wave propagation and delay.
+
+5
+00:00:15,144 --> 00:00:18,829
+Pick the net, and BoardWave
+fills in the pads at each end.
+
+6
+00:00:19,200 --> 00:00:22,042
+The rise time comes from
+your driver's datasheet.
+
+7
+00:00:22,062 --> 00:00:24,437
+It matters more than the clock frequency.
+
+8
+00:00:24,457 --> 00:00:26,072
+I'll keep half a nanosecond.
+
+9
+00:00:28,892 --> 00:00:33,274
+Here's the edge in 3D. The colour is
+the voltage along the clock trace.
+
+10
+00:00:33,294 --> 00:00:35,816
+It starts on the top layer, dives through
+
+11
+00:00:35,836 --> 00:00:38,234
+a via to the bottom, and comes back up.
+
+12
+00:00:41,054 --> 00:00:43,684
+The 2D view shows the
+same wave from above.
+
+13
+00:00:43,704 --> 00:00:47,629
+Press Pause, then drag the slider
+to move through time yourself.
+
+14
+00:00:49,214 --> 00:00:52,177
+The delay is 371 ps for 56 mm.
+
+15
+00:00:52,197 --> 00:00:55,857
+That's about half the speed of light.
+
+16
+00:00:56,227 --> 00:00:58,484
+This line tells you when to worry.
+
+17
+00:00:58,504 --> 00:01:02,368
+With this edge, a net longer
+than 13 mm needs termination.
+
+18
+00:01:02,739 --> 00:01:07,147
+Below, the blue curve is the driver
+end, and the orange curve is the load.
+
+19
+00:01:07,167 --> 00:01:09,302
+The space between them is the delay.
+
+20
+00:01:11,016 --> 00:01:14,899
+The second tab freezes the voltage
+along the net at several moments.
+
+21
+00:01:16,808 --> 00:01:18,216
+Now let's break it.
+
+22
+00:01:18,236 --> 00:01:23,104
+A fast chip output might be 15 Ω,
+driving a high impedance input.
+
+23
+00:01:23,124 --> 00:01:26,488
+Type 15 for the driver,
+and 1e6 for the load.
+
+24
+00:01:29,308 --> 00:01:31,920
+Now the signal overshoots
+and rings, because the
+
+25
+00:01:31,940 --> 00:01:34,606
+edge bounces back and forth
+between the two ends.
+
+26
+00:01:37,166 --> 00:01:41,465
+A series resistor near the driver,
+or a slower edge, will calm it down.
+
+27
+00:01:41,485 --> 00:01:44,202
+Change the values and
+try it on your own net.

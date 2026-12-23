@@ -1,0 +1,121 @@
+1
+00:00:03,600 --> 00:00:05,060
+Welcome to BoardWave.
+
+2
+00:00:05,080 --> 00:00:09,710
+It's a free, open source program
+for Linux that shows how signals,
+
+3
+00:00:09,730 --> 00:00:14,008
+power and fields behave on your
+KiCad board, in 3D and in 2D.
+
+4
+00:00:14,379 --> 00:00:19,031
+Before you open a board, fill its copper
+zones in KiCad. Press B, then save.
+
+5
+00:00:19,051 --> 00:00:21,859
+Zones that aren't filled
+will be missing here.
+
+6
+00:00:22,233 --> 00:00:24,979
+Click Open board, and
+choose your KiCad file.
+
+7
+00:00:24,999 --> 00:00:28,113
+I'm using the demo board
+that comes with BoardWave.
+
+8
+00:00:30,933 --> 00:00:35,230
+The tools are on the left, in three
+groups: signals, power, and fields.
+
+9
+00:00:35,603 --> 00:00:39,370
+Below them are the inputs for the tool
+you've chosen, and the Run button.
+
+10
+00:00:39,742 --> 00:00:43,066
+Your board is in the centre,
+with room for plots underneath.
+
+11
+00:00:43,086 --> 00:00:45,575
+The numbers and warnings
+appear on the right.
+
+12
+00:00:45,951 --> 00:00:48,424
+In the 3D view, drag to turn the board.
+
+13
+00:00:51,244 --> 00:00:54,376
+Scroll to zoom. And hold Shift
+while you drag to move it.
+
+14
+00:00:57,196 --> 00:00:59,019
+The 2D view looks straight down.
+
+15
+00:00:59,039 --> 00:01:01,784
+Scroll to zoom in on the
+point under your mouse.
+
+16
+00:01:03,829 --> 00:01:07,226
+Click on a trace, and its net goes
+straight into the current tool.
+
+17
+00:01:07,246 --> 00:01:09,245
+That's quicker than searching the list.
+
+18
+00:01:09,616 --> 00:01:12,092
+The Copper list shows one layer at a time.
+
+19
+00:01:12,112 --> 00:01:15,717
+This is the ground plane, and
+you can see a slot cut into it.
+
+20
+00:01:18,537 --> 00:01:21,371
+One last thing before you
+simulate. Click Stackup.
+
+21
+00:01:21,742 --> 00:01:24,989
+These are the layer thicknesses,
+and the material values.
+
+22
+00:01:25,009 --> 00:01:27,969
+They set every impedance
+and every delay, so compare
+
+23
+00:01:27,989 --> 00:01:30,376
+them with the sheet from your board maker.
+
+24
+00:01:30,754 --> 00:01:32,727
+You can change a value right here.
+
+25
+00:01:32,747 --> 00:01:34,662
+It never changes your KiCad file.
+
+26
+00:01:36,698 --> 00:01:40,407
+That's the tour. In the next videos,
+we'll take the tools one at a time.

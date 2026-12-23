@@ -1,0 +1,103 @@
+1
+00:00:03,600 --> 00:00:06,284
+TDR stands for time domain reflectometry.
+
+2
+00:00:06,304 --> 00:00:11,098
+It sends a fast step down a trace, and
+reads the impedance from the echo.
+
+3
+00:00:11,118 --> 00:00:14,396
+Let's use it to find a
+hidden fault on this board.
+
+4
+00:00:14,767 --> 00:00:17,275
+Choose TDR impedance, and pick the net.
+
+5
+00:00:17,295 --> 00:00:20,129
+This one crosses a slot
+in the ground plane.
+
+6
+00:00:20,501 --> 00:00:24,244
+The step edge is 35 ps,
+like a real instrument.
+
+7
+00:00:24,264 --> 00:00:27,285
+Shorter edges can see smaller details.
+
+8
+00:00:30,105 --> 00:00:33,102
+In 3D, the trace is
+coloured by its impedance.
+
+9
+00:00:33,122 --> 00:00:38,021
+Most of it is even, but one short section
+stands out, right above the slot.
+
+10
+00:00:40,841 --> 00:00:45,270
+In the 2D view, you can see exactly
+where it is. Scroll to zoom in on it.
+
+11
+00:00:45,643 --> 00:00:47,061
+This is the TDR curve.
+
+12
+00:00:47,081 --> 00:00:50,002
+Orange is the real
+impedance of each section,
+
+13
+00:00:50,022 --> 00:00:52,747
+and blue is what an instrument would read.
+
+14
+00:00:53,118 --> 00:00:57,918
+Flat is good. A bump upwards means a
+narrow section, or a missing plane.
+
+15
+00:00:57,938 --> 00:01:01,131
+A dip means extra capacitance,
+or a wider trace.
+
+16
+00:01:01,503 --> 00:01:05,605
+The highest reading is 85 Ω,
+but the slot is really 109.
+
+17
+00:01:05,625 --> 00:01:10,315
+The edge is too slow to see all
+of it, so the peak gets blurred.
+
+18
+00:01:10,688 --> 00:01:14,556
+The table lists each section, with
+its position, length and impedance.
+
+19
+00:01:16,198 --> 00:01:18,446
+The other tabs show S-parameters.
+
+20
+00:01:18,466 --> 00:01:21,950
+S11 is what reflects, and
+S21 is what gets through.
+
+21
+00:01:23,751 --> 00:01:26,794
+And this one is the input
+impedance over frequency.
+
+22
+00:01:27,166 --> 00:01:30,879
+To fix this board, close the slot,
+or route the trace around it.
