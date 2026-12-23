@@ -1,0 +1,90 @@
+1
+00:00:03,600 --> 00:00:05,774
+You've found something worth sharing.
+
+2
+00:00:05,794 --> 00:00:08,620
+Here's how to get your
+results out of BoardWave,
+
+3
+00:00:08,640 --> 00:00:10,813
+for a report, a video, or a 3D model.
+
+4
+00:00:11,279 --> 00:00:15,442
+First, run any analysis. Then click
+Save results, and choose a folder.
+
+5
+00:00:18,262 --> 00:00:21,602
+You get every map and plot
+as an image, every curve as
+
+6
+00:00:21,622 --> 00:00:24,901
+a CSV file for your spreadsheet,
+and a short summary.
+
+7
+00:00:25,271 --> 00:00:28,643
+If the result moves, like
+this wave, click Save movie.
+
+8
+00:00:28,663 --> 00:00:32,287
+It writes an animated GIF,
+ready for a web page or a chat.
+
+9
+00:00:38,481 --> 00:00:41,423
+For a proper render,
+click Export to Blender.
+
+10
+00:00:41,443 --> 00:00:45,306
+The board and the result on
+screen are saved as a 3D model.
+
+11
+00:00:46,943 --> 00:00:51,300
+The export includes a script that sets
+up the materials, lights and camera.
+
+12
+00:00:51,320 --> 00:00:54,511
+Run it in Blender, and you
+get a picture like this one.
+
+13
+00:00:56,082 --> 00:01:00,387
+To check how the board fits in its
+case, click Export to FreeCAD.
+
+14
+00:01:00,407 --> 00:01:04,246
+This writes a STEP file, which
+most CAD programs can open.
+
+15
+00:01:04,266 --> 00:01:07,306
+It needs KiCad installed
+on the same computer.
+
+16
+00:01:07,678 --> 00:01:10,126
+BoardWave also runs from the command line,
+
+17
+00:01:10,146 --> 00:01:13,710
+so you can check a board from a
+script. The manual shows how.
+
+18
+00:01:14,081 --> 00:01:15,807
+That's every tool in BoardWave.
+
+19
+00:01:15,827 --> 00:01:18,961
+Thanks for watching, and good
+luck with your next board.

@@ -19,7 +19,7 @@ It covers trace impedance, delay, TDR, crosstalk, DC drop and current density, s
     boardwave --list                         # every analysis and its inputs, for use without the window
     ./uninstall.sh
 
-The user manual covers the inputs, how to read each result, accuracy and limits: [read it here](docs/manual.md) or as a [PDF](docs/BoardWave-manual.pdf). The [plan](docs/plan.md) lists what comes next.
+The user manual covers the inputs, how to read each result, accuracy and limits: [read it here](docs/manual.md) or as a [PDF](docs/BoardWave-manual.pdf). The [plan](docs/plan.md) lists what comes next. There are also [tutorial videos](docs/videos/README.md) for every tool.
 
 Results have been checked against known formulas and openEMS, not against lab measurements.
 

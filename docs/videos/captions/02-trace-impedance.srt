@@ -1,0 +1,134 @@
+1
+00:00:03,600 --> 00:00:06,595
+Every fast signal depends
+on its trace impedance.
+
+2
+00:00:06,615 --> 00:00:09,610
+In this video, we'll find
+out what a trace really
+
+3
+00:00:09,630 --> 00:00:12,317
+measures, and which
+width gives you 50 ohms.
+
+4
+00:00:12,688 --> 00:00:15,995
+Choose Trace impedance. The
+board stays in the 3D view.
+
+5
+00:00:16,015 --> 00:00:20,230
+On the left, pick the copper layer,
+then type the width of your trace.
+
+6
+00:00:20,601 --> 00:00:23,445
+I'll use 0.36 mm on the top layer.
+
+7
+00:00:23,465 --> 00:00:29,511
+Leave the wanted impedance at 50 Ω,
+and look at frequencies up to 6 GHz.
+
+8
+00:00:32,331 --> 00:00:35,135
+BoardWave switches to the
+2D view, because this
+
+9
+00:00:35,155 --> 00:00:37,839
+result is a vertical
+slice through the board.
+
+10
+00:00:38,210 --> 00:00:40,818
+This is the electric
+field around the trace.
+
+11
+00:00:40,838 --> 00:00:43,864
+Bright means strong, and
+the arrows show direction.
+
+12
+00:00:43,884 --> 00:00:47,328
+The field is strongest at the
+edges of the trace, and most
+
+13
+00:00:47,348 --> 00:00:50,733
+of it stays between the trace
+and the ground plane below.
+
+14
+00:00:51,105 --> 00:00:53,223
+The numbers are on the right.
+
+15
+00:00:53,243 --> 00:00:56,760
+This trace is 47.6 Ω, so
+it's a little too wide.
+
+16
+00:00:57,130 --> 00:01:03,256
+Look at the last line. A width of
+0.328 mm would give exactly 50 Ω.
+
+17
+00:01:03,630 --> 00:01:06,301
+The first plot is
+impedance over frequency.
+
+18
+00:01:06,321 --> 00:01:09,305
+Move the mouse along a
+curve to read its values.
+
+19
+00:01:11,131 --> 00:01:13,474
+The next tab is loss over frequency.
+
+20
+00:01:13,494 --> 00:01:17,938
+Loss climbs with frequency, which
+matters on long, fast connections.
+
+21
+00:01:19,687 --> 00:01:22,584
+And the third tab shows
+impedance against width.
+
+22
+00:01:22,604 --> 00:01:27,081
+Follow the curve to where it meets the
+50 Ω line, and read off your width.
+
+23
+00:01:27,451 --> 00:01:30,968
+Let's check it. Type 0.328, and run again.
+
+24
+00:01:32,111 --> 00:01:32,412
+50 Ω.
+
+25
+00:01:32,432 --> 00:01:35,497
+If there's ground copper
+beside the trace, enter
+
+26
+00:01:35,517 --> 00:01:38,452
+that gap too, because it
+lowers the impedance.
+
+27
+00:01:40,483 --> 00:01:43,469
+These figures are only as good
+as your stackup, so check
+
+28
+00:01:43,489 --> 00:01:46,045
+the layer thickness with
+your board maker first.

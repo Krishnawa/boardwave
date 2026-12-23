@@ -346,6 +346,7 @@ class Main(W.QMainWindow):
         self.map_box.clear(); self.map_box.addItem("Board")
         self._board_info(); self._pick(self.menu.currentItem()); self._draw_map(); self._enable()
         scene.camera(self.pl, self.board.outline.bounds)
+        QtCore.QTimer.singleShot(50, self.pl.render)       # the first picture is wrong on scaled screens until the view has its size
         QtGui.QGuiApplication.restoreOverrideCursor()
         self.statusBar().showMessage(f"Opened {path}")
 

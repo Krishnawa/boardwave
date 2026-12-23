@@ -137,11 +137,14 @@ def add_overlay(pl, m, frame=0, theme="dark", ink="#efefef", top=None):
         scale = lambda a: np.asarray(norm(a), float) * 2 - 1
         mesh.point_data["v"] = scale(m.frames[frame]).ravel(order="F")
         clim = (-1, 1)
-    bar = None if movie else {"title": m.unit, "color": ink, "vertical": True, "height": 0.5, "position_x": 0.9,
+    bar = None if movie else {"title": "", "color": ink, "vertical": True, "height": 0.5, "position_x": 0.9,
                               "position_y": 0.25, "title_font_size": 13, "label_font_size": 12, "fmt": "%.3g", "n_labels": 4}
     pl.add_mesh(mesh, scalars="v", cmap=cmap_of(m.cmap, theme), clim=clim, name="result", nan_opacity=0,
                 opacity=0.88 if not isinstance(m, LineMap) else 1.0, show_scalar_bar=not movie, scalar_bar_args=bar,
                 lighting=False)
+    if bar:                         # VTK centres a bar's own title over it, which cuts long units off at the edge
+        unit = pl.add_text(m.unit, position=(0.985, 0.775), viewport=True, font_size=9, color=ink, name="unit")
+        unit.prop.justification_horizontal = "right"
     if vals is None or getattr(m, "times", None) is None:
         return None
     if movie:

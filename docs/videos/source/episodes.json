@@ -1,0 +1,13 @@
+{"01":{"title":"Getting started","sub":"Open a KiCad board and learn the window, in 3D and 2D","next":"02","end":"Find out what a trace really measures."},
+"02":{"title":"Trace impedance","sub":"Find the right width for a 50 Ω trace","next":"03","end":"Watch an edge travel along your board."},
+"03":{"title":"Wave propagation and delay","sub":"Watch a signal edge travel along a trace","next":"04","end":"Find a hidden gap in the ground plane."},
+"04":{"title":"TDR impedance","sub":"Find impedance faults along a net","next":"05","end":"See which traces disturb each other."},
+"05":{"title":"Crosstalk heat map","sub":"Find the traces that disturb each other","next":"06","end":"See where supply current crowds together."},
+"06":{"title":"Voltage drop and current density","sub":"See where supply voltage is lost","next":"07","end":"Check that your capacitors are doing their job."},
+"07":{"title":"Supply impedance and capacitors","sub":"Check your decoupling before you order","next":"08","end":"Compare real filters with ideal ones."},
+"08":{"title":"Filter capacitors","sub":"See what real parts do to a filter","next":"09","end":"Find out how many outputs can switch at once."},
+"09":{"title":"Ground bounce","sub":"How many outputs can switch at once?","next":"10","end":"See the fields above a clock trace."},
+"10":{"title":"Near field and emissions","sub":"See the E-field and H-field above a clock trace","next":"11","end":"Watch a real field simulation run live."},
+"11":{"title":"Full wave simulation","sub":"Watch the wave live while openEMS solves it","next":"12","end":"Design, tune and export an antenna."},
+"12":{"title":"Antenna design","sub":"From an empty page to a KiCad footprint","next":"13","end":"Get your results out as images, data and 3D models."},
+"13":{"title":"Saving and exporting","sub":"Images, CSV data, movies, Blender and FreeCAD","end":"Links and the user manual are in the description."}}
