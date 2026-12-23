@@ -1,3 +1,5 @@
+![BoardWave: a scientist and an engineer test a circuit board in an EMC chamber](docs/images/banner.png)
+
 # BoardWave
 
 Signal, power and field simulation for KiCad boards, in 3D and 2D, on Linux. It opens `.kicad_pcb` files directly and uses openEMS for full-wave runs.
