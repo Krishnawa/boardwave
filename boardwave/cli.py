@@ -43,7 +43,7 @@ def main(argv=None):
                 values[f.key] = pad_default(board, an, f, values[f.of])
         for n in board.notes if board else []:
             print("Note:", n)
-        res = an.run(board, values, Context(Path(a.out) / "openems", lambda s: print(s) if "Timestep" in s or "BOARDWAVE" in s else None))
+        res = an.run(board, values, Context(Path(a.out).resolve() / "openems", lambda s: print(s) if "Timestep" in s or "BOARDWAVE" in s else None))
     except (ValueError, KeyError, RuntimeError, OSError) as e:
         print(f"Could not run: {e.args[0] if e.args else e}", file=sys.stderr)
         return 1

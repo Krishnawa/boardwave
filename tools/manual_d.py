@@ -7,8 +7,6 @@ go("antenna", kind="Patch", view=0)
 show("Surface current"); shot("antenna")
 from boardwave.draw import save_result
 from pathlib import Path as P
-save_result(w.result, None, "/tmp/run/out/ant")
-P("/tmp/run/ant_summary.txt").write_text(str(w.result.summary) + str(w.result.data["history"]))
 for i in range(w.plots.count()):
     if w.plots.tabText(i) == "Radiation pattern":
         w.plots.setCurrentIndex(i)

@@ -43,3 +43,17 @@ def test_antenna_files(kind):
     assert antenna_model(a).ports
     fp = parse_sexpr(footprint(a))
     assert fp[0] == "footprint" and any(n[0] == "fp_poly" for n in fp if isinstance(n, list))
+
+
+def test_command_line_accepts_a_relative_output_folder(tmp_path, monkeypatch):
+    from pathlib import Path
+    from boardwave import cli, fullwave
+    board = Path(__file__).parents[1] / "examples/demo_board.kicad_pcb"
+    seen = []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(fullwave, "run_board", lambda b, n, folder, *a, **k: seen.append(folder) or 1 / 0)
+    try:
+        cli.main([str(board), "--run", "fullwave", "--out", "results"])
+    except ZeroDivisionError:
+        pass
+    assert seen[0] == tmp_path / "results" / "openems"      # openEMS changes folder, so it must be absolute
