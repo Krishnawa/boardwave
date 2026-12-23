@@ -2,12 +2,26 @@
 
 Signal, power and field simulation for KiCad boards, in 3D and 2D, on Linux. It opens `.kicad_pcb` files directly and uses openEMS for full-wave runs.
 
+![A wave moving along two coupled tracks, simulated with openEMS](docs/images/wave.gif)
+
+It covers trace impedance, delay, TDR, crosstalk, DC drop and current density, supply impedance and capacitors, filters, ground bounce, near field and emissions, live full-wave runs, and antenna design.
+
+![Crosstalk map of the demo board](docs/images/crosstalk.png)
+
+## Install and run
+
+    git clone https://github.com/Krishnawa/boardwave.git
+    cd boardwave
     ./install.sh                             # Ubuntu 24.04 or similar, builds openEMS (5 to 15 minutes)
     boardwave examples/demo_board.kicad_pcb  # open the demo board
     boardwave --list                         # every analysis and its inputs, for use without the window
     ./uninstall.sh
 
-Read `docs/BoardWave-manual.pdf` for the inputs, how to read each result, accuracy and limits.
+The user manual covers the inputs, how to read each result, accuracy and limits: [read it here](docs/manual.md) or as a [PDF](docs/BoardWave-manual.pdf). The [plan](docs/plan.md) lists what comes next.
+
+Results have been checked against known formulas and openEMS, not against lab measurements.
+
+## What is in here
 
 | Folder | Contents |
 |---|---|
