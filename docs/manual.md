@@ -100,6 +100,14 @@ Every net, pad and part box has a small eyedropper beside it. Press it, then cli
 
 You can also add the fields in KiCad yourself. [This page](kicad-fields.md) lists every name.
 
+### Learn
+
+**Learn** opens short lessons on EMI and EMC, for anyone who is new to it: fast edges, return current, reflections, crosstalk, capacitors, ground bounce, cables and filters. Each one starts with an everyday picture, then shows the same thing on a board.
+
+![A lesson with its experiments](images/learn.png)
+
+Every lesson has a few **Try it** boxes. **Fill in** opens the lesson's own small board, chooses the tool and puts in the values, so you can look at them first and press **Run** yourself. **Fill in and run** does all of it. The box says which number to look for. The Learn window stays open beside the main window. To go back to your own board, use **Open board**.
+
 ### Check the stackup first
 
 Click **Stackup**. If KiCad's values don't match your board maker's sheet, change them here. The change lasts until you close the board and doesn't alter the KiCad file. To make it permanent, change it in KiCad under **Board Setup > Physical Stackup**.

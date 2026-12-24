@@ -23,6 +23,7 @@ from .analyses import ALL, BY_KEY, Context, defaults, pad_default
 from .board import load_board
 from .dialogs import BlenderDialog, PartData, Task
 from .fdtd import movie_files, read_frame
+from .learn import FILES, LearnWindow, values_for
 from .result import FieldMovie, Section, SliceMap, frame_count, frame_label
 
 QSS = """
@@ -232,6 +233,7 @@ class Main(W.QMainWindow):
         self.near = None            # the step a close-up of the field cut is at
         self.picking = None         # the field that waits for a click on the board
         self.job = None             # an export that is running
+        self.lessons = None         # the Learn window, once it has been opened
         self.press, self.shown, self.home = None, None, None
         self.moved = False          # the user has turned or zoomed the 3D view
         self.cursors = []
@@ -282,6 +284,8 @@ class Main(W.QMainWindow):
         bar.addSeparator()
         self.a_blend = act("Export to Blender", "Animated board and field for Blender, with videos if you like", self.export_blender)
         self.a_step = act("Export to FreeCAD", "STEP file of the board", self.export_step)
+        bar.addSeparator()
+        act("Learn", "Short EMI and EMC lessons, with experiments that fill in the tools for you", self.open_learn)
         self._enable()
 
     def _left(self):
@@ -686,6 +690,33 @@ class Main(W.QMainWindow):
                     raise ValueError(f"There is no pad called '{v}' on this board. Write it as part.pad, for example J1.1")
             out[f.key] = v
         return out
+
+    # ---- lessons -------------------------------------------------------
+    def open_learn(self):
+        if self.lessons is None:
+            self.lessons = LearnWindow(self)
+        self.lessons.show(); self.lessons.raise_(); self.lessons.activateWindow()
+
+    def set_up(self, t, run=False):
+        """Fills in one experiment of a lesson, on the lesson's own board."""
+        if self.worker:
+            self.statusBar().showMessage("Wait until this run has finished, then try again")
+            return
+        a, f = BY_KEY[t.tool], FILES / f"{t.board}.kicad_pcb"
+        if a.needs_board and (self.board is None or Path(self.board.path) != f):
+            self.open_board(str(f))
+            if self.board is None or Path(self.board.path) != f:
+                return
+        self.values[a.key] = values_for(t, a, self.board)
+        item = self.menu.item(self.row_of[a.key])
+        if self.menu.currentItem() is item:
+            self._pick(item)
+        else:
+            self.menu.setCurrentItem(item)
+        if run:
+            self.run()
+        else:
+            self.statusBar().showMessage(f"{a.name} is filled in. Press Run")
 
     # ---- running -------------------------------------------------------
     def run(self):

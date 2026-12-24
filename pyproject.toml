@@ -18,4 +18,4 @@ boardwave = "boardwave.cli:main"
 packages = ["boardwave"]
 
 [tool.setuptools.package-data]
-boardwave = ["icon.svg"]
+boardwave = ["icon.svg", "learn/*"]

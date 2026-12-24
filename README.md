@@ -29,7 +29,7 @@ Every result can be exported to Blender as an animation, in a realistic and a fu
 
 To update later: `git pull`, then `./install.sh` again. It skips openEMS and asks for no password.
 
-The user manual covers the inputs, how to read each result, accuracy and limits: [read it here](docs/manual.md) or as a [PDF](docs/BoardWave-manual.pdf). The [plan](docs/plan.md) lists what comes next. [KiCad fields](docs/kicad-fields.md) lists the part data BoardWave reads from your project. There are also [tutorial videos](docs/videos/README.md) for every tool.
+The user manual covers the inputs, how to read each result, accuracy and limits: [read it here](docs/manual.md) or as a [PDF](docs/BoardWave-manual.pdf). The [plan](docs/plan.md) lists what comes next. [KiCad fields](docs/kicad-fields.md) lists the part data BoardWave reads from your project. New to EMI and EMC? The **Learn** button in the app opens short lessons that fill in the experiments for you. There are also [tutorial videos](docs/videos/README.md) for every tool.
 
 Results have been checked against known formulas and openEMS, not against lab measurements.
 
