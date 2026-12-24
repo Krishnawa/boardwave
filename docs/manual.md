@@ -379,7 +379,7 @@ You get two looks as two scenes in one `.blend` file: **Realistic**, with glossy
 - The movement and brightness come from the simulation. The camera and timing are set for you, and you can change them.
 - The animation lasts 24 seconds and repeats without a jump: the result fades out, and the camera ends where it started. A cut through a trace travels to the far end and back. Set **Length of the animation** for a faster or slower one.
 - Waves play slowed down. The supply impedance and filter tools sweep the frequency, and the caption says so. Steady results build up while the camera moves.
-- Tick **Also make the video files** to get an MP4 for each look. A 24 second video took about 12 minutes for each look on a laptop with an RTX 3060. A shorter animation is faster. To repeat a video, turn on repeat in your video player.
+- Tick **Also make the video files** to get an MP4 for each look. A 24 second Realistic video took about 11 minutes on a laptop with an RTX 3060. A shorter animation is faster. To repeat a video, turn on repeat in your video player.
 
 You need Blender 4.2 or newer. It was tested with 5.3 only. If BoardWave can't find Blender, it still saves the export. Then run the script yourself, with its **full path** if your Blender is a Flatpak:
 
