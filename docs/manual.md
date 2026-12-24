@@ -1,6 +1,6 @@
 # BoardWave user manual
 
-BoardWave 0.3.0 for Linux. It opens a KiCad board and shows how signals, power and fields behave on it, in 3D and 2D. All screenshots come from the program itself, running the demo board in `examples/` unless the text says otherwise.
+BoardWave 0.4.0 beta 1 for Linux. It opens a KiCad board and shows how signals, power and fields behave on it, in 3D and 2D. All screenshots come from the program itself, running the demo board in `examples/` unless the text says otherwise.
 
 ## 1. What it does
 
@@ -36,8 +36,8 @@ The **fast** solvers use formulas and field solves on the board's cross-section 
 You need Ubuntu 24.04, or a similar Debian-based system, about 3 GB of free disk space and an internet connection.
 
 ```
-tar xf boardwave-0.3.0.tar.gz
-cd boardwave-0.3.0
+git clone --depth 1 https://github.com/Krishnawa/boardwave.git
+cd boardwave
 ./install.sh
 ```
 

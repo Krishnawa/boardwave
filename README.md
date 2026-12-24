@@ -20,6 +20,8 @@ Every result can be exported to Blender as an animation, in a realistic and a fu
 
 ## Install and run
 
+The current version is **0.4.0 beta 1**. [What is new](CHANGELOG.md)
+
     git clone --depth 1 https://github.com/Krishnawa/boardwave.git
     cd boardwave
     ./install.sh                             # Ubuntu 24.04 or similar, builds openEMS (5 to 15 minutes)
