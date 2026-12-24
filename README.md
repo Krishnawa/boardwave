@@ -8,6 +8,10 @@ Signal, power and field simulation for KiCad boards, in 3D and 2D, on Linux. It 
 
 It checks the whole board for impedance, differential pairs, power tree, voltage drop and missing data. For single nets it covers trace impedance (live, while you change the size), delay, TDR, reflections, crosstalk, DC drop and current density, supply impedance and capacitors, filters with common mode chokes, ground bounce, heat, near field and emissions, live full-wave runs, and antenna design.
 
+The **Calculators** section works without a board: 13 small tools for track width, vias, pads, termination, crosstalk, capacitors, current and antennas. Each has a live 3D and 2D drawing with dimensions, graphs, and an Auto button that finds the values you don't know.
+
+![The capacitor calculator](docs/images/calc-caps.png)
+
 Every result can be exported to Blender as an animation, in a realistic and a futuristic look.
 
 ![A reflection on the demo board, rendered in Blender in both looks](docs/images/blender.png)

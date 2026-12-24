@@ -234,9 +234,14 @@ def line_params(board: Board, layer, width, below, above, gap=None, partial=()) 
         h = (below or above)[0]
         c = board.layer(layer)
         touching = [d.er for d in board.dielectrics if abs(d.z1 - c.z0) < 1e-5 or abs(d.z0 - c.z1) < 1e-5]
-        if touching and touching[0] > p.er_eff:
-            p = replace(p, dispersion=(width / h, touching[0], h))
+        if touching:
+            p = with_dispersion(p, width, h, touching[0])
     return p
+
+
+def with_dispersion(p: RLGC, width, h, er) -> RLGC:
+    """A plain microstrip slows down a little as the frequency rises."""
+    return replace(p, dispersion=(width / h, er, h)) if er > p.er_eff else p
 
 
 def z_gamma(p: RLGC, f):
@@ -248,9 +253,12 @@ def z_gamma(p: RLGC, f):
 
 
 def field_section(board, layer, width, below, above, gap=None, partial=(), neighbours=(), volts=None) -> Section:
-    xs = section_at(board, layer, width, below, above, gap, neighbours, partial=partial)
+    return field_of(section_at(board, layer, width, below, above, gap, neighbours, partial=partial), volts)
+
+
+def field_of(xs: XSection, volts=None) -> Section:
     _, x, z, v = solve(xs, keep_field=True)
-    volts = volts or [1.0] + [0.0] * len(neighbours)
+    volts = volts or [1.0] + [0.0] * (len(xs.traces) - 1)
     phi = np.tensordot(volts, v, 1)
     ez, ex = np.gradient(-phi, z * 1e-3, x * 1e-3)
     names = [(*g, 0) for g in xs.grounds] + [(*t, i + 1) for i, t in enumerate(xs.traces)]

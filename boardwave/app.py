@@ -32,6 +32,7 @@ QMainWindow::separator, QSplitter::handle { background: #2c2d30; width: 5px; hei
 QToolBar { background: #191919; border: none; padding: 5px; spacing: 6px; }
 QToolButton { padding: 6px 11px; border-radius: 6px; }
 QToolButton:hover { background: #303236; }
+QToolButton:checked { background: #1b64be; }
 QToolButton#pick { padding: 4px; border: 1px solid #3c3f44; background: #303236; }
 QToolButton#pick:checked { background: #1b64be; border-color: #338ced; }
 QTreeWidget { background: #191919; border: 1px solid transparent; }
@@ -241,7 +242,9 @@ class Main(W.QMainWindow):
         for w, s in ((self.left, 0), (self.center, 1), (self.right, 0)):
             split.addWidget(w); split.setStretchFactor(split.count() - 1, s)
         split.setSizes([350, 870, 340])
-        self.setCentralWidget(split)
+        self.pages = W.QStackedWidget(); self.pages.addWidget(split)
+        self.calc = None            # the Calculators section, made when it is first opened
+        self.setCentralWidget(self.pages)
         self.progress = W.QProgressBar(); self.progress.setMaximumWidth(220); self.progress.setTextVisible(False)
         self.statusBar().addPermanentWidget(self.progress); self.progress.hide()
         self.timer = QtCore.QTimer(self); self.timer.timeout.connect(self._tick)
@@ -267,6 +270,9 @@ class Main(W.QMainWindow):
         self.a_reload = act("Reload", "Read the board again after saving in KiCad (F5)", self.reload, "F5")
         self.a_stack = act("Stackup", "Thickness, εr and loss tangent", self.edit_stackup)
         self.a_parts = act("Part data", "Part types, currents, ratings and what is missing", self.edit_parts)
+        bar.addSeparator()
+        self.a_calc = act("Calculators", "Impedance, delay, vias, capacitors, antennas and more, without a board (Ctrl+K)", lambda: None, "Ctrl+K")
+        self.a_calc.setCheckable(True); self.a_calc.toggled.connect(self.show_calculators)
         bar.addSeparator()
         self.a_fit = act("Fit", "Centre the board and fit it in the window (F)", self.fit, "F")
         bar.addSeparator()
@@ -364,6 +370,24 @@ class Main(W.QMainWindow):
         self.a_save.setEnabled(r)
         self.a_movie.setEnabled(r and any(self._plays(m) for m in self.result.maps))
         self.a_foot.setEnabled(r and "antenna" in self.result.data)
+        if self.a_calc.isChecked():
+            for a in (self.a_reload, self.a_stack, self.a_parts, self.a_step, self.a_blend, self.a_movie, self.a_foot):
+                a.setEnabled(False)
+            self.a_fit.setEnabled(True); self.a_save.setEnabled(True)
+
+    def show_calculators(self, on):
+        if on and self.calc is None:
+            from .calcwindow import Calculators
+            self.calc = Calculators(self.statusBar().showMessage, self.board)
+            self.pages.addWidget(self.calc)
+        if on:
+            self._pick_mode(None)
+            if self.timer.isActive():
+                self._toggle()              # the moving picture waits
+            self.calc.set_board(self.board)
+        self.a_calc.setText("Back to the board" if on else "Calculators")
+        self.pages.setCurrentIndex(int(on))
+        self._enable()
 
     @staticmethod
     def _plays(m):
@@ -429,6 +453,7 @@ class Main(W.QMainWindow):
             if original and Path(original).is_file():
                 board.path, board.file = str(original), str(path)
             self.board = board
+            self.a_calc.setChecked(False)
         except (ValueError, OSError, TypeError, IndexError) as e:
             QtGui.QGuiApplication.restoreOverrideCursor()
             W.QMessageBox.warning(self, "Open board", f"Could not read {Path(path).name}.\n\n{e}")
@@ -944,6 +969,9 @@ class Main(W.QMainWindow):
         return (self.board.outline.bounds, self.board.thickness) if self.board else ((0, 0, 1, 1), 0)
 
     def fit(self):
+        if self.a_calc.isChecked():
+            self.calc.fit()
+            return
         self.moved, self.near = False, None
         scene.fit_camera(self.pl, *self._middle())
         self.pl.render()
@@ -1023,7 +1051,9 @@ class Main(W.QMainWindow):
 
     def save_results(self):
         d = W.QFileDialog.getExistingDirectory(self, "Folder for images and CSV data")
-        if d:
+        if d and self.a_calc.isChecked():
+            self._saved("Results", lambda: (self.calc.save(d), d)[1])
+        elif d:
             self._saved("Results", lambda: (draw.save_result(self.result, self.board, d), d)[1])
 
     def save_movie(self):
@@ -1094,6 +1124,8 @@ class Main(W.QMainWindow):
             self.job.stopped = True
             self.job.wait(8000)
         self.pl.close()
+        if self.calc:
+            self.calc.close_all()
         import shutil
         shutil.rmtree(self.work, ignore_errors=True)
         super().closeEvent(e)

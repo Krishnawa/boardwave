@@ -27,6 +27,7 @@ BoardWave 0.3.0 for Linux. It opens a KiCad board and shows how signals, power a
 | Near-field E and H, radiated emission estimate | Near field and emissions | Fast | a few s |
 | Real-time wave, S-parameters, E-field, H-field | Full wave (openEMS) | openEMS | 10 s to several minutes |
 | Antenna size, match, gain and pattern | Antenna design (openEMS) | openEMS | 1 to 4 minutes |
+| Sizes and values without a board: width, gap, via, resistor, capacitor and more | Calculators | Fast | instant |
 
 The **fast** solvers use formulas and field solves on the board's cross-section and copper. Use them first, on every net. **openEMS** solves Maxwell's equations on the real geometry. Use it to confirm the few nets that matter. **KiSI** is a separate open-source checker that goes through the whole board at once.
 
@@ -373,7 +374,48 @@ The patch loses more than half its power in the FR-4. A low-loss material fixes 
 
 **Save footprint** writes a `.kicad_mod` file for your KiCad library. A case, a battery or a hand nearby shifts the frequency, so leave room for a matching network on the first board.
 
-## 9. Saving and exporting
+## 9. Calculators
+
+Press **Calculators** in the toolbar (Ctrl+K). These answer small questions and don't need a board. Press **Back to the board** to return.
+
+![Pad with a ground cut, in 3D with its dimensions](images/calc-3d.png)
+
+| Calculator | Answers | Graphs |
+|---|---|---|
+| Track on an outer layer, on an inner layer, or with ground beside it | Impedance, delay, loss | Impedance against width, loss against frequency |
+| Differential pair | Differential and common mode impedance | Impedance against gap and width |
+| Via | Impedance, inductance, capacitance | Impedance and reflection against frequency |
+| Pad with a ground cut | How big the cut must be | Impedance against cut size |
+| Delay | Travel time, and when termination is needed | Delay against length |
+| Reflection and termination | Ringing, and the resistor that stops it | Voltage over time with and without the resistor |
+| Knee frequency | How high a signal reaches | Harmonics with the knee marked |
+| Crosstalk | Noise on the track beside it | Noise against gap, and over time |
+| Capacitors | Several capacitors on one supply | Each V, all together, and the anti-resonance peaks |
+| Track current | Temperature rise and voltage drop | Rise against current and width |
+| Simple antennas | Sizes for your frequency | Match against frequency |
+
+- **The drawing** changes while you move a slider. The **3D view** and the **2D view** show the sizes with arrows, in mm and in mils. A note says what is not drawn to scale.
+- **Units** chooses mm or mil for the inputs. You can also type the unit, for example `8mil` in a mm box.
+- **Auto** finds what you don't know. Clear a box, then press Auto. With a target, it searches for the value that reaches it, for example the track width for 50 Ω. Other empty boxes get typical values. Values found by Auto are blue. Press Auto again after a change to find them again.
+- **If nothing is empty**, Auto changes the first size that matters, usually the track width.
+- **Target** is optional. It is the dashed line in the graphs.
+- **Use my board's layers** takes the heights, copper thickness and εr from the open board.
+- **Electric field** shows the field around the tracks, for the calculators that have a cross-section.
+- **Save results** saves the drawing, the graphs, the curves as CSV, and the numbers.
+
+![A track width found by Auto, in the 2D view](images/calc-2d.png)
+
+In **Capacitors**, add a row for each value. Leave ESR and ESL empty for typical values. With a target impedance, Auto adds capacitors until the curve stays below it up to **Needed up to**.
+
+![Capacitors with their Vs and the peaks between them](images/calc-caps.png)
+
+The impedance calculators solve the field in the cross-section, so they also hold for wide tracks and pads, where simple formulas fail. The others use simpler rules, and the page says which:
+
+- **Via** and the match of an **antenna** are estimates. Check them with openEMS before you order.
+- **Pad with a ground cut** treats the pad as long. With the next plane about 1 mm lower, it agreed with openEMS within 2 Ω. With that plane only 0.2 mm lower, openEMS was about 6 Ω higher.
+- **Track current** is the IPC-2221 rule.
+
+## 10. Saving and exporting
 
 | Button | What you get |
 |---|---|
@@ -409,7 +451,7 @@ blender --python /full/path/to/open_in_blender.py
 
 Parts without a 3D model in KiCad get a simple body. Without KiCad on the computer, all parts do.
 
-## 10. Worked example: a real watch board
+## 11. Worked example: a real watch board
 
 This is BEEWATCH MK2, a four-layer board with an ESP32 and a GNSS receiver.
 
@@ -433,7 +475,7 @@ The net is only 5 mm long, which softens the effect. A full-wave run gives S11 o
 
 The GNSS serial lines `RXD` and `TXD` run side by side for 24.6 mm with a 0.15 mm gap. With 0.5 ns edges the noise is about 590 mV, or 18 % of the swing. That is below what a 3.3 V input normally reacts to, and slower edges reduce it. If you revise the board, a wider gap costs nothing.
 
-## 11. Command line
+## 12. Command line
 
 Every analysis also runs without the window, which is useful for scripts:
 
@@ -445,7 +487,7 @@ boardwave board.kicad_pcb --run dc --set net=+3V3 loads="U2.8=1, U2.7=1" --out r
 
 `--list` shows each analysis and its inputs. Inputs you leave out get the same defaults as in the window.
 
-## 12. How accurate is it?
+## 13. How accurate is it?
 
 BoardWave has been compared with known formulas and with openEMS. It has **not** been compared with lab measurements.
 
@@ -463,12 +505,14 @@ BoardWave has been compared with known formulas and with openEMS. It has **not**
 | Impedance of the demo board's tracks, BoardWave | KiSI, 49.1, 64.7 and 73.2 Ω | 47.7, 63.0 and 70.3 Ω |
 | Voltage drop on the demo board's two supplies, BoardWave | KiSI, 2.6 and 1.58 mV | 2.6 and 1.5 mV |
 | Near-end crosstalk, peak | openEMS, −18.3 dB | −16.3 dB |
+| Coupled stripline and coplanar calculators | Exact formulas | within 3 % |
+| Patch calculator, bandwidth below −10 dB | openEMS, 67 MHz | within 25 % |
 
 Loss agrees best at 3 GHz. At 1 GHz openEMS gives −0.59 dB against −0.26 dB, because the openEMS model fixes the dielectric loss at one frequency. Trust the fast solver for loss at low frequency.
 
 Real boards usually vary more than these differences. Board makers normally hold impedance to ±10 %.
 
-## 13. Limits
+## 14. Limits
 
 - **Heat:** still air or a fan is a single cooling figure over the whole board. Good for finding hot spots, not for a final temperature. It has been compared with hand calculations only.
 - **Crosstalk map:** side-by-side tracks on one layer only. Use a full-wave run for coupling between layers. Tracks with no plane beneath get a rough estimate, and a warning says so.
@@ -482,7 +526,7 @@ Real boards usually vary more than these differences. Board makers normally hold
 - **FreeCAD:** the STEP file was not opened in FreeCAD itself during testing.
 - **Not a certified tool.** Don't use it as the only check for safety or for regulatory approval.
 
-## 14. Troubleshooting
+## 15. Troubleshooting
 
 | Problem | What to do |
 |---|---|
@@ -498,7 +542,7 @@ Real boards usually vary more than these differences. Board makers normally hold
 | openEMS doesn't build | Read `~/.local/share/boardwave/build.log`. The last lines show what failed, often a missing package. |
 | The 3D view is black | Update your graphics driver, or start with `LIBGL_ALWAYS_SOFTWARE=1 boardwave` |
 
-## 15. Licence
+## 16. Licence
 
 BoardWave is free software under the GPL, version 3 or later. It uses openEMS, CSXCAD, PyVista, Matplotlib, Qt for Python, NumPy, SciPy and Shapely.
 

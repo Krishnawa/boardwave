@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -35,6 +36,7 @@ class Antenna:
     note: str = ""
 
 
+@lru_cache(maxsize=256)
 def strip_width(z0, er, h, t=0.035):
     lo, hi = 0.05 * h, 12 * h
     for _ in range(24):
