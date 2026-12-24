@@ -13,7 +13,7 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 
 import shapely
-from shapely import affinity
+from shapely import STRtree, affinity
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import polygonize, unary_union
 
@@ -243,7 +243,7 @@ class Board:
         r = lambda v: round(z(v), 6)
         out = replace(self, copper=[replace(c, z0=r(c.z0)) for c in self.copper],
                       dielectrics=[replace(d, z0=r(d.z0), z1=r(d.z1)) for d in self.dielectrics])
-        for k in ("zone_copper", "layer_index", "nets", "plane_nets", "net_length"):    # these do not depend on heights
+        for k in ("zone_copper", "zone_edges", "layer_index", "nets", "plane_nets", "net_length"):    # these do not depend on heights
             out.__dict__[k] = getattr(self, k)
         return out
 
@@ -272,12 +272,26 @@ class Board:
         for c in self.copper:
             polys = [z[2] for z in self.zones if z[1] == c.name]
             merged = unary_union(polys) if polys else Polygon()
-            # clearance holes around single vias do not break a return path worth modelling
+            # clearance holes around vias and pins do not break a return path worth modelling. A cut under a pad does
+            barrels = [Point(v.x, v.y).buffer(v.size / 2 + 0.6) for v in self.vias if c.name in v.layers]
+            barrels += [p.shape.buffer(0.6) for p in self.pads if p.drill and c.name in p.layers]
+            tree = STRtree(barrels)
+
+            def clearance(ring):
+                hole = Polygon(ring)
+                if hole.area > 2.0:
+                    return False
+                near = [barrels[i] for i in tree.query(hole)]
+                return bool(near) and hole.difference(unary_union(near)).area < 0.02 * hole.area
             parts = getattr(merged, "geoms", [merged])
-            out[c.name] = unary_union([Polygon(p.exterior, [r for r in p.interiors if Polygon(r).area > 2.0])
+            out[c.name] = unary_union([Polygon(p.exterior, [r for r in p.interiors if not clearance(r)])
                                        for p in parts if not p.is_empty])
             shapely.prepare(out[c.name])
         return out
+
+    @cached_property
+    def zone_edges(self):
+        return {k: v.boundary for k, v in self.zone_copper.items()}
 
     def reference(self, x, y, layer, own_net=None):
         """Nearest plane below and above a point: ((height, layer) or None, same)."""

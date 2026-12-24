@@ -208,6 +208,21 @@ The other tabs show S-parameters and input impedance over frequency.
 
 **How to use it:** flat is good. A bump upwards is a narrow section or a missing plane. A dip is a wide section or extra capacitance.
 
+**Pads and ground cuts.** A pad wider than the trace has a lower impedance. Many designers cut the ground away under it to bring the impedance back up. BoardWave measures the real copper at every point, so the table has a row for each such pad and for the cut below it.
+
+![TDR of a trace with a capacitor pad and a cut in the ground below it](images/tdr-pad.png)
+
+This small board has a 50 Ω trace with a 0.95 × 0.9 mm pad, 0.2 mm above the ground. The second ground is 1.3 mm below the trace layer, except in the last row.
+
+| Ground under the pad | BoardWave reads | openEMS |
+|---|---|---|
+| Solid | 41.7 Ω | 40 Ω |
+| Cut 1.3 times the pad | 51.8 Ω | 51 Ω |
+| Cut 2 times the pad | 62.4 Ω | 62 Ω |
+| Cut 1.3 times the pad, second ground 0.2 mm below the first | 48.6 Ω | 47 Ω |
+
+The right size of the cut depends on your stackup, so try it on your own board. Only the pad itself is counted, not the part that sits on it. Round holes that only keep the ground away from a via or a pin are ignored.
+
 ### Reflections (openEMS)
 
 openEMS sends a pulse down the trace, and you watch it bounce.
@@ -217,6 +232,9 @@ openEMS sends a pulse down the trace, and you watch it bounce.
 - The table lists each place that reflects, how much, and why: a missing plane, a change of width, a via, or the load.
 - **Where the signal reflects** under **Show** marks the same places on the board.
 - The plot shows the echo against distance, from openEMS and from the fast line model. Places closer together than the distance in the yellow note blur into one bump.
+- A pad or a small ground cut is one row in the table. It counts with what it sends back at the highest frequency you entered. Its two ends send back opposite echoes that nearly cancel.
+- **The net is well matched** appears only when openEMS agrees, and it gives the largest echo openEMS saw. If openEMS shows an echo that the net's shape can't explain, BoardWave says so.
+- The openEMS grid is finer around pads and ground cuts, so a run on a net with pads takes two to three times as long as in version 0.3.0.
 
 ### Crosstalk map
 

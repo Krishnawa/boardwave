@@ -30,7 +30,7 @@ def test_kicad10_style_net_names():
 
 def test_tdr_reads_the_line_impedance(board):
     r = tdr(board, "RF_50R")
-    z0 = r.data["z0"][0]
+    z0 = r.data["z0"][len(r.data["z0"]) // 2]        # the trace, not the pad at its end
     mid = np.interp(0.3e-9, r.data["t"], r.data["z"])
     assert mid == pytest.approx(z0, rel=0.01)
 

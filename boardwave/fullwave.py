@@ -5,7 +5,8 @@ import math
 from pathlib import Path
 
 import numpy as np
-from shapely.geometry import box
+from shapely.geometry import LineString, Polygon, box
+from shapely.ops import unary_union
 
 from .board import Board
 from .fdtd import Model, estimate, launch, movie_files, read_frame, read_plane, simple_polys
@@ -27,13 +28,42 @@ def _heights(board):
     return {k: round(v, 6) for k, v in sheets.items()}, [(round(a, 6), round(b, 6), *r) for a, b, *r in blocks]
 
 
+def _pad_lines(board, paths):
+    """Grid lines (x, y) at the edges of the pads beside each path and of the small ground cuts around them.
+    Without these a pad is as wide as the nearest trace cells make it, and a cut of a millimetre can vanish."""
+    out = [], []
+
+    def edges(shape, d, metal):
+        x0, y0, x1, y1 = shape.bounds
+        for axis, a, b in ((out[0], x0, x1), (out[1], y0, y1)):
+            for e, side in ((a, -metal), (b, metal)):       # one third of the edge cell on the copper, as for traces
+                axis += [(e - side * d / 3, d), (e + side * 2 * d / 3, d)]
+    for path in paths:
+        for layer in {s.layer for s in path.sections if s.kind == "line"}:
+            route = unary_union([LineString([p[:2] for p in s.points]) for s in path.sections if s.kind == "line" and s.layer == layer])
+            pads = [p for p in board.pads if layer in p.layers and p.shape.distance(route) < (0.5 if p.net != path.net else 0.01)]
+            for p in pads:
+                x0, y0, x1, y1 = p.shape.bounds
+                edges(p.shape, min(max(min(x1 - x0, y1 - y0) / 8, 0.05), 0.15), 1)
+            i = board.layer_index[layer]
+            for o in board.copper[max(i - 1, 0):i + 2]:
+                if o.name == layer:
+                    continue
+                for poly in getattr(board.zone_copper[o.name], "geoms", [board.zone_copper[o.name]]):
+                    for hole in map(Polygon, poly.interiors):
+                        if hole.area < 30 and hole.distance(route) < 0.3:
+                            x0, y0, x1, y1 = hole.bounds
+                            edges(hole, min(max(min(x1 - x0, y1 - y0) / 12, 0.05), 0.15), -1)
+    return out
+
+
 def board_model(board: Board, nets, fmax=6e9, f_show=None, margin=5.0, near_height=1.0, r_port=50.0,
                 end_db=35.0, detail=4, r_load=None) -> Model:
     """nets: [net] or [(net, start pad, end pad)]. The first net is driven at its start pad."""
     paths = []
     for n in nets:
         n = (n,) if isinstance(n, str) else tuple(n)
-        paths.append(net_path(board, *n, step=1e9))
+        paths.append(net_path(board, *n, step=1e9, shapes=False))
     zs, blocks = _heights(board)
     pts = np.array([p[:2] for path in paths for s in path.sections for p in s.points])
     ox0, oy0, ox1, oy1 = board.outline.bounds
@@ -78,12 +108,18 @@ def board_model(board: Board, nets, fmax=6e9, f_show=None, margin=5.0, near_heig
             else:
                 for axis, a, b in ((fx, xa, xb), (fy, ya, yb)):
                     axis += [(v, d) for v in np.linspace(a, b, max(2, int(abs(b - a) / (2 * d))))]
+    for axis, lines in zip((fx, fy), _pad_lines(board, paths)):
+        axis += lines
     ports = []
     for k, path in enumerate(paths):
         for end, s in ((0, path.sections[0]), (1, path.sections[-1])):
             x, y, _ = s.points[0 if end == 0 else 1]
             i = board.layer_index[s.layer]
+            pad = path.start if end == 0 else path.end
             below, above = board.reference(s.points[1 - end][0], s.points[1 - end][1], s.layer)
+            if not board.find_pad(pad).drill:           # the ground may be cut away under this pad
+                here = board.reference(x, y, s.layer)
+                below, above = here if any(here) else (below, above)
             ref = min([r for r in (below, above) if r], key=lambda r: r[0], default=None)
             if not ref:
                 raise ValueError(f"No ground plane next to the end of {path.net}, so a port cannot be placed")
@@ -91,7 +127,6 @@ def board_model(board: Board, nets, fmax=6e9, f_show=None, margin=5.0, near_heig
             w = s.width / 2 - s.width / detail / 3
             half = (0, w) if dx >= dy else (w, 0)
             fx.append((x, s.width / 2)); fy.append((y, s.width / 2))
-            pad = path.start if end == 0 else path.end
             ports.append({"start": [x - half[0], y - half[1], zs[ref[1]]], "stop": [x + half[0], y + half[1], zs[s.layer]],
                           "R": r_load if r_load and end else r_port, "excite": k == 0 and end == 0, "label": f"{path.net} {pad}"})
     used = {s.layer for p in paths for s in p.sections}

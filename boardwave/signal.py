@@ -113,9 +113,10 @@ def tdr(board: Board, net, start=None, end=None, rise=35e-12, zref=50.0, zl=50.0
     groups = []
     pos = 0.0
     for q, zq in zip(path.sections, z0):
-        label = "via" if q.kind == "via" else (q.note or f"{q.width:g} mm on {q.layer}")
-        if groups and groups[-1][0] == label and abs(groups[-1][3] - zq) < 0.5:
-            groups[-1][2] += q.length
+        label, last = q.label, groups[-1] if groups else None
+        if last and last[0] == label and (abs(last[3] - zq) < 0.5 or q.pad):     # one row per pad, with its average
+            last[3] = (last[3] * last[2] + zq * q.length) / (last[2] + q.length)
+            last[2] += q.length
         else:
             groups.append([label, pos, q.length, zq])
         pos += q.length

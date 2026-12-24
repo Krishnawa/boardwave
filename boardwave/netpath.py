@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import shapely
-from shapely.geometry import Point
+from shapely.geometry import LineString, Point, Polygon
 
 from .board import Board
 from .tline import MU0, RLGC, line_params
@@ -27,7 +27,16 @@ class Section1D:
     height: float = 0.0     # distance to the nearest reference plane, mm
     note: str = ""
     under_plane: bool = False   # the nearest reference is above this section, so it is hidden from the top
-    around: tuple = ()      # (below, above, coplanar gap) used for the line values
+    around: tuple = ()      # (below, above, coplanar gap, planes that end close by) used for the line values
+    pad: str = ""           # the pad this piece lies in, when that is wider than the track
+
+    @property
+    def label(self):
+        if self.kind == "via":
+            return "via"
+        if self.pad:
+            return f"pad {self.pad}" + (" over a ground cut" if self.note.startswith("ground cut") else f" ({self.note})" if self.note else "")
+        return self.note or f"{self.width:g} mm on {self.layer}"
 
 
 @dataclass
@@ -142,7 +151,86 @@ def local_environment(board: Board, net, layer, x, y):
     return q(below), q(above), d if d < 4 * h + 1 else None
 
 
-def net_path(board: Board, net, start=None, end=None, step=0.5) -> NetPath:
+def _across(shape, m, u, reach):
+    """[(from, to)] of a shape on a line through m, square to the direction u. Left of u is negative."""
+    n = np.array([u[1], -u[0]])
+    cut = shape.intersection(LineString([m - n * reach, m + n * reach]))
+    out = []
+    for g in getattr(cut, "geoms", [cut]):
+        if g.length > 1e-6:
+            a, b = sorted(float((np.array(q) - m) @ n) for q in (g.coords[0], g.coords[-1]))
+            out.append((a, b))
+    return sorted(out)
+
+
+def _coarse(d):
+    """Distances rounded in steps that grow with them, so that similar places share one solve."""
+    d = max(d, 0.0)
+    return round(round(d * 50) / 50, 4) if d < 0.4 else float(f"{1.15 ** round(math.log(d, 1.15)):.3g}")
+
+
+def planes_around(board: Board, layer, m, u, width):
+    """(below, above, partial) for copper of this width centred on m and running along u.
+
+    below and above are the nearest planes that reach well past both edges. partial holds the
+    nearer planes that stop close by, such as the edges of a cut under a pad."""
+    i = board.layer_index[layer]
+    c = board.copper[i]
+    found, partial = [], []
+    for others, height in ((board.copper[i + 1:], lambda o: c.z0 - o.z1), (board.copper[:i][::-1], lambda o: o.z0 - c.z1)):
+        solid, first, ends = None, None, []
+        for o in others:
+            h, plane = height(o), board.zone_copper[o.name]
+            n = np.array([u[1], -u[0]]) * (width / 2 + 2 * h)
+            if shapely.covers(plane, LineString([m - n, m + n])):
+                solid = (round(h, 4), o.name)
+                break
+            mine = []
+            for a, b in _across(plane, m, u, width / 2 + 3 * h + 1):
+                far = width / 2 + 3 * h
+                side = lambda v: math.copysign(width / 2 + _coarse(abs(v) - width / 2), v) if abs(v) > width / 2 else round(v * 20) / 20
+                a, b = -math.inf if a < -far else round(side(a), 4), math.inf if b > far else round(side(b), 4)
+                if b > a:
+                    mine.append((o.name, a, b))
+                if a <= 0 <= b and first is None:
+                    first = ((round(h, 4), o.name), len(ends))
+            ends += mine
+        if solid is None and first:             # nothing solid behind it: take the plane under the middle as whole
+            solid, ends = first[0], ends[:first[1]]
+        found.append(solid)
+        partial += ends
+    return found[0], found[1], tuple(partial)
+
+
+def _copper_at(pads, m, u, width):
+    """(width, offset of its middle, pad) of the net's copper across the path at m."""
+    lo, hi, name = -width / 2, width / 2, ""
+    for p in pads:
+        for a, b in _across(p.shape, m, u, 20.0):
+            if a <= 1e-6 and b >= -1e-6 and (a < lo - 0.01 or b > hi + 0.01):
+                lo, hi, name = min(lo, a), max(hi, b), p.name
+    w = hi - lo
+    return (round(round(w * 50) / 50, 4), (lo + hi) / 2, name) if name else (width, 0.0, "")
+
+
+def _breaks(board, t, pads, d0, d1):
+    """Distances along a track where a pad or a plane begins or ends."""
+    line = t.line
+    edges = [p.shape.boundary for p in pads] + [board.zone_edges[o.name] for o in board.copper if o.name != t.layer]
+    out = [d0]
+    for e in edges:
+        hit = line.intersection(e)
+        out += [line.project(Point(q)) for q in shapely.get_coordinates(hit)]
+    out = sorted(d for d in out if d0 <= d < d1 - 0.03)
+    keep = [d0]
+    for d in out:
+        if d > keep[-1] + 0.03:
+            keep.append(d)
+    return [*keep, d1]
+
+
+def net_path(board: Board, net, start=None, end=None, step=0.5, shapes=True) -> NetPath:
+    """The path in short pieces. shapes=False keeps whole tracks and leaves out pads and small ground cuts."""
     if start is None or end is None:
         start, end = end_pads(board, net)
     out, warns = [], []
@@ -163,35 +251,75 @@ def net_path(board: Board, net, start=None, end=None, step=0.5) -> NetPath:
             s.height = s.length
             continue
         _, t, d0, d1 = what
-        n = max(1, math.ceil((d1 - d0) / step - 1e-9))
-        ds = np.linspace(d0, d1, n + 1)
+        pads = [p for p in board.pads_of(net) if t.layer in p.layers and p.shape.distance(t.line) < 1e-6] if shapes else []
+        marks = _breaks(board, t, pads, d0, d1) if shapes else [d0, d1]
+        ds = [d0]
+        for a, b in zip(marks, marks[1:]):
+            m = t.line.interpolate((a + b) / 2)
+            fine = min(step, 0.2) if any(p.shape.distance(m) < 1e-6 for p in pads) else step
+            ds += list(np.linspace(a, b, max(1, math.ceil((b - a) / fine - 1e-9)) + 1)[1:])
+        ds = np.array(ds)
         if rev:
             ds = ds[::-1]
         z = board.layer(t.layer)
         z = (z.z0 + z.z1) / 2
-        for u, w in zip(ds, ds[1:]):
-            p, q, m = (t.line.interpolate(k) for k in (u, w, (u + w) / 2))
+        for v, w in zip(ds, ds[1:]):
+            p, q, m = (t.line.interpolate(k) for k in (v, w, (v + w) / 2))
             below, above, near = local_environment(board, net, t.layer, m.x, m.y)
-            gap = round(max(near - t.width / 2, 0.05) * 20) / 20 if near else None
-            note = ""
+            width, pad, partial, note = t.width, "", (), ""
+            if shapes:
+                at, u = np.array([m.x, m.y]), np.array([q.x - p.x, q.y - p.y]) / max(math.dist((p.x, p.y), (q.x, q.y)), 1e-9)
+                width, shift, pad = _copper_at(pads, at, u, t.width)
+                solid = planes_around(board, t.layer, at + shift * np.array([u[1], -u[0]]), u, width)
+                over = [r[1] for r in (below, above) if r]
+                below, above, partial = solid
+            else:
+                over = [r[1] for r in (below, above) if r]
+            gap = round(max(near - width / 2, 0.05) * 20) / 20 if near else None
             if not below and not above:
                 below = (5.0, "none")
-                note = "no reference plane"
+                note = "gap in reference plane" if partial else "no reference plane"
             else:
                 i = board.layer_index[t.layer]
                 adj = [board.copper[j].name for j in (i - 1, i + 1) if 0 <= j < len(board.copper)]
                 planes = [a for a in adj if board.zone_copper[a].area > 0.25 * board.outline.area]
-                if planes and not any(r and r[1] in planes for r in (below, above)):
+                if planes and not any(o in planes for o in over):
                     note = "gap in reference plane"
-            params = line_params(board, t.layer, t.width, below, above, gap)
-            out.append(Section1D("line", abs(w - u), t.layer, t.width, [(p.x, p.y, z), (q.x, q.y, z)],
-                                 params, height=min(r[0] for r in (below, above) if r), note=note,
-                                 under_plane=bool(above) and (not below or above[0] < below[0]), around=(below, above, gap)))
-    for note in {s.note for s in out if s.note}:
+            if note == "gap in reference plane" and (cut := _cut_under(board, t.layer, pads, m)):
+                note = f"ground cut under {cut}"
+            params = line_params(board, t.layer, width, below, above, gap, partial)
+            out.append(Section1D("line", abs(w - v), t.layer, width, [(p.x, p.y, z), (q.x, q.y, z)],
+                                 params, height=_return_height(board, t.layer, below, above, partial), note=note,
+                                 under_plane=bool(above) and (not below or above[0] < below[0]), around=(below, above, gap, partial), pad=pad))
+    for note in {s.note for s in out if s.note and not s.note.startswith("ground cut")}:
         length = sum(s.length for s in out if s.note == note)
         p = next(s for s in out if s.note == note).points[0]
         warns.append(f"{net}: {note} for {length:.1f} mm near ({p[0]:.1f}, {-p[1]:.1f}) mm.")
     return NetPath(net, start, end, out, warns)
+
+
+def _cut_under(board, layer, pads, m):
+    """The pad above a small hole in a neighbouring plane that lies under the point m."""
+    i = board.layer_index[layer]
+    for j in (i + 1, i - 1):
+        if 0 <= j < len(board.copper):
+            for poly in getattr(board.zone_copper[board.copper[j].name], "geoms", [board.zone_copper[board.copper[j].name]]):
+                for ring in poly.interiors:
+                    hole = Polygon(ring)
+                    if hole.covers(m):
+                        return next((p.name for p in pads if p.shape.intersects(hole) and hole.area < 6 * p.shape.area), "")
+    return ""
+
+
+def _return_height(board, layer, below, above, partial):
+    """How far the return current is from the track: the nearest plane, or the edge of one that stops close by."""
+    c = board.layer(layer)
+    out = [r[0] for r in (below, above) if r]
+    for name, a, b in partial:
+        o = board.layer(name)
+        side = 0.0 if a <= 0 <= b else min(abs(a), abs(b))
+        out.append(math.hypot(max(c.z0 - o.z1, o.z0 - c.z1), side))
+    return min(out)
 
 
 def section_matrices(path: NetPath, f):

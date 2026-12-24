@@ -188,8 +188,9 @@ def solve(xs: XSection, keep_field=False):
 
 # ---- cross-sections taken from a board ---------------------------------
 
-def section_at(board: Board, layer, width, below, above, gap=None, neighbours=(), mask=True) -> XSection:
-    """Cut through a track. neighbours: (centre offset, width). gap: to coplanar ground."""
+def section_at(board: Board, layer, width, below, above, gap=None, neighbours=(), mask=True, partial=()) -> XSection:
+    """Cut through a track. neighbours: (centre offset, width). gap: to coplanar ground.
+    partial: (layer, x0, x1) of planes that end near the track, nearer than the solid ones."""
     c = board.layer(layer)
     t0, t1 = c.z0, c.z1
     h = min([r[0] for r in (below, above) if r] or [board.thickness])
@@ -199,6 +200,9 @@ def section_at(board: Board, layer, width, below, above, gap=None, neighbours=()
     grounds = []
     if gap is not None:
         grounds = [(left - gap - far, left - gap, t0, t1), (right + gap, right + gap + far, t0, t1)]
+    for name, x0, x1 in partial:
+        p = board.layer(name)
+        grounds.append((max(x0, left - 2 * far), min(x1, right + 2 * far), p.z0, p.z1))
     zmin = t0 - below[0] if below else t0 - far
     zmax = t1 + above[0] if above else t1 + far
     die = [(d.z0, d.z1, d.er, d.tand) for d in board.dielectrics]
@@ -222,10 +226,10 @@ def section_at(board: Board, layer, width, below, above, gap=None, neighbours=()
                     round(zmin, 6), round(zmax, 6), round((right - left) / 2 + far + abs(cx) * 0, 6))
 
 
-def line_params(board: Board, layer, width, below, above, gap=None) -> RLGC:
+def line_params(board: Board, layer, width, below, above, gap=None, partial=()) -> RLGC:
     width = round(width, 4)
-    p = solve(section_at(board, layer, width, below, above, gap))
-    plain = bool(below) != bool(above) and gap is None and board.layer_index[layer] in (0, len(board.copper) - 1)
+    p = solve(section_at(board, layer, width, below, above, gap, partial=partial))
+    plain = bool(below) != bool(above) and gap is None and not partial and board.layer_index[layer] in (0, len(board.copper) - 1)
     if plain:
         h = (below or above)[0]
         c = board.layer(layer)
@@ -243,8 +247,8 @@ def z_gamma(p: RLGC, f):
     return np.sqrt(zs / yp), np.sqrt(zs * yp)
 
 
-def field_section(board, layer, width, below, above, gap=None, neighbours=(), volts=None) -> Section:
-    xs = section_at(board, layer, width, below, above, gap, neighbours)
+def field_section(board, layer, width, below, above, gap=None, partial=(), neighbours=(), volts=None) -> Section:
+    xs = section_at(board, layer, width, below, above, gap, neighbours, partial=partial)
     _, x, z, v = solve(xs, keep_field=True)
     volts = volts or [1.0] + [0.0] * len(neighbours)
     phi = np.tensordot(volts, v, 1)
