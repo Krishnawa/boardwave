@@ -303,9 +303,10 @@ class Main(W.QMainWindow):
             it = W.QListWidgetItem("  " + a.name); it.setData(QtCore.Qt.UserRole, a.key)
             self.menu.addItem(it)
             self.row_of[a.key] = self.menu.count() - 1
-        self.menu.setFixedHeight(sum(self.menu.sizeHintForRow(i) for i in range(self.menu.count())) + 8)
+        self.menu.setMinimumHeight(150)
+        self.menu.setMaximumHeight(sum(self.menu.sizeHintForRow(i) for i in range(self.menu.count())) + 8)
         self.menu.currentItemChanged.connect(self._pick)
-        lay.addWidget(self.menu, 0)
+        lay.addWidget(self.menu, 5)
         self.about = W.QLabel(); self.about.setWordWrap(True); self.about.setObjectName("soft")
         self.about.setContentsMargins(12, 0, 12, 0)
         lay.addWidget(self.about)
@@ -316,7 +317,7 @@ class Main(W.QMainWindow):
         self.form.setContentsMargins(12, 4, 12, 4)
         self.form.setRowWrapPolicy(W.QFormLayout.WrapLongRows)
         self.form.setFieldGrowthPolicy(W.QFormLayout.AllNonFixedFieldsGrow)
-        lay.addWidget(area, 1)
+        lay.addWidget(area, 4)
         row = W.QHBoxLayout(); row.setContentsMargins(12, 0, 12, 0)
         self.run_btn = W.QPushButton("Run"); self.run_btn.setObjectName("run"); self.run_btn.clicked.connect(self.run)
         self.run_btn.setShortcut("Ctrl+Return"); self.run_btn.setToolTip("Run this analysis (Ctrl+Enter)")
@@ -816,6 +817,9 @@ class Main(W.QMainWindow):
             b.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
             g.addWidget(a, i, 0, QtCore.Qt.AlignTop); g.addWidget(b, i, 1, QtCore.Qt.AlignTop)
         self.info.addLayout(g)
+        if res.files:
+            names = list(res.files)
+            self._text(f"Save results also stores {', '.join(names[:3])}{f' and {len(names) - 3} more files' if len(names) > 3 else ''}.", "soft")
         for n in res.warnings:
             self._text(n, "warn")
         if res.table:
@@ -830,7 +834,8 @@ class Main(W.QMainWindow):
                 self.cursors.append(None)
             else:
                 draw.line_plot(c.figure.add_subplot(), p)
-                self._readout(c, p)
+                if not p.thin:
+                    self._readout(c, p)
                 self.cursors.append((c, c.figure.axes[0].axvline(np.asarray(p.series[0][1])[0], color="#efefef", lw=1.2, alpha=0.8, visible=False)))
             self.plots.addTab(c, p.title)
         self.plots.setVisible(self.plots.count() > 0)

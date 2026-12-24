@@ -77,7 +77,7 @@ def line_plot(ax, p: Plot, theme="dark"):
     ax.set_axisbelow(True)
     for i, (label, x, y) in enumerate(p.series[:8]):
         few = len(np.atleast_1d(x)) <= 15
-        ax.plot(x, y, color=t["series"][i], lw=2, label=label, solid_capstyle="round",
+        ax.plot(x, y, color=t["series"][i], lw=0.7 if p.thin else 2, alpha=0.45 if p.thin else 1.0, label=label, solid_capstyle="round",
                 marker="o" if few else None, ms=6, mec=t["surface"], mew=1.5)
     if p.logx:
         ax.set_xscale("log")
@@ -306,6 +306,9 @@ def save_result(res, board, folder, theme="light", dpi=130):
                 antenna_base(ax, res.data["antenna"], theme)
             overlay(ax, m, theme, still_frame(m))
         out.append(folder / f"{slug(m.title)}.png"); fig.savefig(out[-1], dpi=dpi)
+    for name, text in res.files.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(text, encoding="utf-8")
     with open(folder / "summary.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerows(res.summary)

@@ -54,10 +54,11 @@ Blender and FreeCAD are export targets, not part of the solving. The app has its
 ## Phases
 
 1. **Version 0.1, Linux:** all features above, KiCad toolbar button, export to Blender and FreeCAD, user manual.
-2. **Version 0.2, accuracy on your boards:** compare against a board you have measured, IBIS driver models, coupling between layers.
+2. **Version 0.2, accuracy on your boards:** compare against a board you have measured, coupling between layers.
 3. **Version 0.3, whole board:** missing data, impedance of every track, differential pairs, power tree, voltage drop on all supplies, supply impedance at a chip. Done with KiSI.
-4. **Later, EMC depth:** cable and enclosure radiation, connector models, plane edge radiation, automatic report.
-5. **Windows:** the app itself is portable Python and Qt. The work is packaging openEMS and an installer.
+4. **Version 0.4, signal and power depth:** interface check, eye diagram, via stubs, return paths, termination with IBIS files, supply dip, SPICE and Touchstone export, try a fix, one report. Done.
+5. **Later, EMC depth:** cable and enclosure radiation, connector models, plane edge radiation.
+6. **Windows:** the app itself is portable Python and Qt. The work is packaging openEMS and an installer.
 
 ## Limits to know about
 

@@ -11,7 +11,8 @@ import shapely
 from shapely.geometry import LineString, Point, Polygon
 
 from .board import Board
-from .tline import MU0, RLGC, line_params
+from .tline import RLGC, line_params
+from .vias import barrel, stub_admittance
 
 
 @dataclass
@@ -29,6 +30,7 @@ class Section1D:
     under_plane: bool = False   # the nearest reference is above this section, so it is hidden from the top
     around: tuple = ()      # (below, above, coplanar gap, planes that end close by) used for the line values
     pad: str = ""           # the pad this piece lies in, when that is wider than the track
+    barrel: object = None   # for a via: its vias.Barrel, with the unused ends
 
     @property
     def label(self):
@@ -60,14 +62,6 @@ class NetPath:
     @property
     def positions(self):
         return np.concatenate([[0.0], np.cumsum([s.length for s in self.sections])])
-
-
-def via_lc(length, drill, pad, antipad, er):
-    """Barrel inductance and capacitance to the planes (Johnson and Graham), H and F."""
-    length = max(length, 1e-3)
-    ind = 0.2e-9 * length * max(math.log(4 * length / drill) + 1, 0.3)
-    cap = 0.0555e-12 * er * length * pad / max(antipad - pad, 0.05)
-    return ind, cap
 
 
 def _shortest(board: Board, net, a, b):
@@ -242,12 +236,13 @@ def net_path(board: Board, net, start=None, end=None, step=0.5, shapes=True) -> 
             za, zb = board.layer(l0).z0, board.layer(l1).z0
             if out and out[-1].kind == "via" and out[-1].points[1][:2] == (v.x, v.y):
                 s = out[-1]
+                l0 = s.layer
                 s.points[1] = (v.x, v.y, zb); s.length += abs(za - zb)
             else:
                 s = Section1D("via", abs(za - zb), l0, v.size, [(v.x, v.y, za), (v.x, v.y, zb)])
                 out.append(s)
-            er = np.mean([d.er for d in board.dielectrics]) if board.dielectrics else 4.5
-            s.L, s.C = via_lc(s.length, v.drill, v.size, v.size + 0.5, er)
+            s.barrel = barrel(board, v, l0, l1)
+            s.L, s.C = s.barrel.L, s.barrel.C
             s.height = s.length
             continue
         _, t, d0, d1 = what
@@ -332,7 +327,12 @@ def section_matrices(path: NetPath, f):
         if s.kind == "via":
             zs, y = jw * s.L, jw * s.C / 2
             a = 1 + zs * y
-            out[i] = np.stack([np.stack([a, zs], -1), np.stack([y * (2 + zs * y), a], -1)], -2)
+            m = np.stack([np.stack([a, zs], -1), np.stack([y * (2 + zs * y), a], -1)], -2)
+            if s.barrel and s.barrel.after > 0.02:              # V, I = m (V, I): a stub adds a branch to ground
+                m[..., :, 0] += m[..., :, 1] * stub_admittance(s.barrel, s.barrel.after, f)[:, None]
+            if s.barrel and s.barrel.before > 0.02:
+                m[..., 1, :] += m[..., 0, :] * stub_admittance(s.barrel, s.barrel.before, f)[:, None]
+            out[i] = m
             continue
         key = id(s.line)
         if key not in cache:

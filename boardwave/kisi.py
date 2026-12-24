@@ -105,7 +105,7 @@ class Project:
         """The answer to one KiSI command, as a dictionary."""
         if self.stop_file.exists():
             raise RuntimeError("Stopped")
-        q = subprocess.run([*self.cmd, command, str(self.board), *map(str, args)], capture_output=True, text=True, timeout=timeout, check=False)
+        q = subprocess.run([*self.cmd, command, *([] if command == "profiles" else [str(self.board)]), *map(str, args)], capture_output=True, text=True, timeout=timeout, check=False)
         try:
             out = json.loads(q.stdout)
         except ValueError:

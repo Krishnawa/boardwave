@@ -12,7 +12,7 @@ from typing import Callable
 import numpy as np
 
 from .antenna import design
-from .netpath import via_lc
+from .vias import via_lc
 from .power import PACKAGES, PLATING, z_cap
 from .result import Plot, eng
 from .signal import _coupled_waveforms, _step, _to_time

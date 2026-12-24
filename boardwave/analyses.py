@@ -6,7 +6,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import antenna, emission, filters, fullwave, integrity, live, power, powertree, signal, thermal, tline
+from . import (antenna, checks, dip, emission, export, filters, fullwave, integrity, live, power, powertree, report, signal, thermal, tline,
+               transient, tryfix)
 from .board import RAIL
 from .netpath import end_pads
 from .parts import detect
@@ -129,6 +130,12 @@ ALL = [
     Analysis("missing", "Missing data", "Whole board", FEED,
              lambda b, v, c: integrity.missing_data(b, c.folder, v["inputs"], v["loads"], c.say),
              "What the board file doesn't say yet, how much it matters, where to find it and where to enter it. Start here."),
+    Analysis("report", "Power and signal report", "Whole board",
+             [*FEED, num("target", "Target, single tracks", 50, "Ω"), num("pair", "Target, pairs", 90, "Ω", "Between the two lines, for pairs whose name points to no standard"),
+              num("limit", "Allowed drop", 3, "%"), num("ripple", "Allowed dip", 5, "%"), num("share", "Current step", 50, "%", "How much of its current a chip switches at once"),
+              num("rise", "Rise time", 0.5, "ns", "10 to 90 %, of the fastest signals"), num("chips", "Chips to check for dips", 4, "", "Those with the most current come first")],
+             lambda b, v, c: report.report(b, c.folder, v["inputs"], v["loads"], v["target"], v["pair"], v["limit"], v["ripple"], v["share"] / 100, v["rise"] * 1e-9, int(v["chips"]), c.say),
+             "Runs all the checks of this group at once and lists the worst problems first. Save results stores it as a page to print or send.", slow=True),
     Analysis("allimpedance", "Impedance of every track", "Whole board",
              [num("target", "Target, single tracks", 50, "Ω", "0 leaves them out"), num("pair", "Target, pairs", 90, "Ω", "Between the two lines. 90 for USB, 100 for Ethernet, HDMI and LVDS, 85 for PCIe. 0 leaves them out"),
               Field("own", "Targets of your own", "text", "", tip="NET=OHMS, for example CLK=60, ETH_*=100. Wins over the two above"),
@@ -142,6 +149,18 @@ ALL = [
               num("rate", "Data rate", 0.48, "Gbit/s", "0.48 is USB 2.0. The loss is given at half of this")],
              lambda b, v, c: integrity.differential(b, c.folder, v["net"], v["target"], v["tol"], v["skew"], v["rate"], say=c.say),
              "Impedance, length difference, skew and loss of each pair, and where the difference is made.", slow=True),
+    Analysis("interfaces", "Interface check", "Whole board",
+             [Field("net", "Net", "net", "", choices=["all"]), Field("standard", "Standard", "choice", "by name", choices=["by name", *checks.STANDARDS], tip="by name reads it from the net or class name"),
+              Field("own", "Standards by net", "text", "", tip="NET=STANDARD, for example USB_D*=usb2, CAM_*=mipi_dphy. Wins over the names")],
+             lambda b, v, c: checks.interfaces(b, c.folder, v["net"], v["standard"], v["own"], say=c.say),
+             "USB, PCIe, DDR, HDMI, Ethernet, LVDS and MIPI against the limits of their standard, through series parts from chip to chip.", slow=True),
+    Analysis("returns", "Return path check", "Whole board",
+             [Field("net", "Net", "net", "", choices=["all"]), RISE, num("reach", "Ground via within", 0, "mm", "0 works it out from the rise time")],
+             lambda b, v, c: checks.return_path(b, v["net"], v["reach"], v["rise"] * 1e-9),
+             "Finds signals that cross a gap in their plane, or change layers without a ground via nearby."),
+    Analysis("vias", "Vias and their stubs", "Whole board", [Field("net", "Net", "net", "", choices=["all"]), RISE],
+             lambda b, v, c: checks.via_check(b, v["net"], v["rise"] * 1e-9),
+             "The unused end of every signal via, the frequency it swallows, and the nearest ground via."),
     Analysis("tree", "Power tree", "Whole board", FEED,
              lambda b, v, c: integrity.power_tree(b, c.folder, v["inputs"], v["loads"], c.say),
              "Who feeds whom, from the input through the regulators to each chip, with the current and the losses."),
@@ -155,6 +174,13 @@ ALL = [
               num("rout", "Regulator resistance", 0, "mΩ", "0 uses the part data, or a typical 2 mΩ"), num("lout", "Regulator inductance", 0, "nH", "0 uses the part data, or a typical 20 nH")],
              lambda b, v, c: integrity.chip_supply(b, c.folder, v["component"], v["rail"], v["inputs"], v["loads"], v["ripple"], v["step"], v["rout"], v["lout"], c.say),
              "Which capacitors help this chip most, where its supply is weak, and what to add. Works without copper planes too.", slow=True),
+    Analysis("tryfix", "Try a fix", "Whole board",
+             [Field("changes", "Changes", "text", "", tip=tryfix.HELP),
+              Field("compare", "Compare", "choice", "Supply at a chip", choices=["Supply at a chip", "Signal on a net"]),
+              Field("component", "Chip", "component"), Field("rail", "Supply", "net", "", choices=["auto"]), *FEED, num("step", "Current step", 0.5, "A", "How much more the chip suddenly draws"),
+              num("ripple", "Allowed dip", 5, "%"), Field("net", "Net", "net"), RISE],
+             lambda b, v, c: tryfix.try_fix(b, c.folder, v["changes"], v["compare"], v["component"], v["rail"], v["net"], v["inputs"], v["loads"], v["step"], v["ripple"], v["rise"] * 1e-9, c.say),
+             "Move, add or remove a capacitor, add a via or change a track width on a copy of the board, and see before and after.", slow=True),
     Analysis("impedance", "Trace impedance", "Signals",
              [Field("layer", "Layer", "layer"), num("width", "Trace width", 0.2, "mm"),
               num("target", "Wanted impedance", 50, "Ω"), num("fmax", "Up to", 6, "GHz"),
@@ -180,6 +206,20 @@ ALL = [
               num("fmax", "Highest frequency", 6, "GHz"), num("margin", "Board around the net", 4, "mm")],
              lambda b, v, c: live.reflections(b, v["net"], v["start"], v["end"], c.folder, c.say, v["zs"], v["zl"], v["fmax"] * 1e9, v["margin"]),
              "Watch the wave run along a trace and bounce back, and see where and why it does.", slow=True),
+    Analysis("eye", "Eye diagram", "Signals",
+             [NET, *ENDS, num("rate", "Data rate", 0.48, "Gbit/s"), num("rise", "Rise time", 0.5, "ns", "10 to 90 %. Must be shorter than a bit"), num("swing", "Signal swing", 0.4, "V", "Per line, before the driver's resistance"),
+              num("zs", "Driver impedance", 45, "Ω", "Per line"), num("zl", "Receiver resistance", 45, "Ω", "Per line. 1e6 for an input without termination"), num("pf", "Receiver capacitance", 1.5, "pF", "Per line")],
+             lambda b, v, c: transient.eye(b, c.folder, v["net"], v["start"], v["end"], v["rate"] * 1e9, v["rise"] * 1e-9, v["swing"], v["zs"], v["zl"], v["pf"], c.say),
+             "Whether the bits can still be read where they arrive. A net with a partner is worked out as a pair, over its whole way.", slow=True),
+    Analysis("termination", "Termination helper", "Signals",
+             [NET, *ENDS, num("rdrv", "Driver impedance", 25, "Ω", "Output resistance, from the datasheet or an IBIS file"), RISE, SWING, num("zl", "Receiver resistance", 1e6, "Ω"), num("pf", "Receiver capacitance", 5, "pF"),
+              Field("ibis", "IBIS file", "text", "", tip="Path of the chip's .ibs file. Add ::MODEL for one output, for example /home/me/mcu.ibs::PIO_8MA. Wins over the values above")],
+             lambda b, v, c: transient.termination(b, v["net"], v["start"], v["end"], v["rdrv"], v["rise"] * 1e-9, v["swing"], v["zl"], v["pf"], v["ibis"]),
+             "Suggests a resistor for a net that rings, and shows the signal before and after."),
+    Analysis("export", "Export to SPICE and Touchstone", "Signals",
+             [Field("net", "Net", "net"), *ENDS, Field("more", "More nets", "text", "", tip="Other nets to export too, with commas between them. They run between their two farthest pads"), num("fmax", "Up to", 10, "GHz")],
+             lambda b, v, c: export.export(b, c.folder, ", ".join([v["net"], *filter(None, [v["more"].strip(" ,")])]), v["start"], v["end"], v["fmax"] * 1e9, c.say),
+             "Files of real nets for ngspice, LTspice, Xyce and RF programs. Press Save results to store them.", slow=True),
     Analysis("crosstalk", "Crosstalk map", "Signals",
              [Field("aggressor", "Aggressor", "net", "", choices=["any"]), Field("victim", "Victim", "net", "", choices=["any"]), RISE, SWING],
              lambda b, v, c: signal.crosstalk(b, v["aggressor"] or None, v["victim"] or None, v["rise"] * 1e-9, v["swing"]),
@@ -198,6 +238,13 @@ ALL = [
               num("step", "Load step", 1, "A"), Field("skip", "Leave out", "text", "", tip="Capacitors to remove, for example C3, C6"),
               Field("change", "Change values", "text", "", tip="For example C1=1uF, C4=22uF")],
              _pdn, "Impedance the load sees, with every capacitor on the board and the planes."),
+    Analysis("dip", "Supply dip over time", "Power",
+             [Field("component", "Chip", "component"), Field("rail", "Supply", "net", "", choices=["auto"]), *FEED,
+              num("step", "Current step", 0.5, "A", "How much more the chip suddenly draws"), num("rise", "Within", 10, "ns"), num("limit", "Allowed dip", 5, "%"),
+              num("rout", "Regulator resistance", 0, "mΩ", "0 uses the part data, or a typical 2 mΩ"), num("lout", "Regulator inductance", 0, "nH", "0 uses the part data, or a typical 20 nH"),
+              num("die", "Chip's own capacitance", 0, "nF", "From the datasheet, if it is given")],
+             lambda b, v, c: dip.supply_dip(b, c.folder, v["component"], v["rail"], v["inputs"], v["loads"], v["step"], v["rise"] * 1e-9, v["limit"], v["rout"], v["lout"], v["die"], c.say),
+             "How far a chip's supply falls when it suddenly draws current, and which capacitor helps when.", slow=True),
     Analysis("boardfilter", "Filter on the board", "Power",
              [Field("start", "Power comes in at", "anypad"), Field("ret1", "Its return pad", "anypad", "", choices=["auto"]),
               Field("end", "Power is used at", "anypad"), Field("ret2", "Its return pad", "anypad", "", choices=["auto"]),
@@ -276,9 +323,11 @@ def defaults(a: Analysis, board):
                 out["inputs"], out["loads"] = powertree.suggest(board)
             except ValueError:
                 pass                        # wrong part data: running the tool says what is wrong
-        if a.key == "chip":
+        if a.key in ("chip", "dip", "tryfix"):
             chips = [c for c in board.components if detect(c)[0] == "IC" and any(RAIL.search(n) for n in c.nets)]
             out["component"] = max(chips, key=lambda c: len(c.pads)).ref if chips else out["component"]
+        if a.key == "tryfix":
+            out["changes"] = tryfix.example(board, out["component"])
         if a.key == "boardfilter":
             out["start"], out["end"] = filters.default_ends(board)
         for f in a.fields:
@@ -297,6 +346,8 @@ def pad_default(board, a, f, net):
     pads = board.pads_of(net)
     if not pads:
         return ""
+    if a.key == "termination" and len(pads) > 1:
+        return transient.driver_first(board, net)[0 if f.key == "start" else 1]
     if a.group == "Power":
         # the usual sources: a connector for an input rail, else the inductor or the regulator
         first = ("J", "P") if re.search("vin|vbus|vbat", net, re.I) else ("L", "U")

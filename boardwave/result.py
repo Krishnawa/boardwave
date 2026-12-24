@@ -15,6 +15,7 @@ class Plot:
     logx: bool = False
     logy: bool = False
     hlines: list = field(default_factory=list)   # (label, y)
+    thin: bool = False      # many fine traces on top of each other, as in an eye diagram. nan ends a trace
 
 
 @dataclass
@@ -114,6 +115,7 @@ class Result:
     maps: list = field(default_factory=list)     # any of the map classes above
     warnings: list = field(default_factory=list)
     data: dict = field(default_factory=dict)     # raw values for scripts and tests
+    files: dict = field(default_factory=dict)    # {name: text} saved beside the images
 
 
 def frame_count(m):

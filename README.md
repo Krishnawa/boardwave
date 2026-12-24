@@ -6,7 +6,7 @@ Signal, power and field simulation for KiCad boards, in 3D and 2D, on Linux. It 
 
 ![A wave moving along two coupled tracks, simulated with openEMS](docs/images/wave.gif)
 
-It checks the whole board for impedance, differential pairs, power tree, voltage drop and missing data. For single nets it covers trace impedance (live, while you change the size), delay, TDR, reflections, crosstalk, DC drop and current density, supply impedance and capacitors, filters with common mode chokes, ground bounce, heat, near field and emissions, live full-wave runs, and antenna design.
+It checks the whole board for impedance, differential pairs, USB, PCIe, DDR and other interfaces, return paths, via stubs, power tree, voltage drop and missing data, and puts the worst problems first in one report. **Try a fix** moves a capacitor or adds a via on a copy and compares before and after. For single nets it covers trace impedance (live, while you change the size), delay, TDR, reflections, eye diagram, termination, export to SPICE and Touchstone, crosstalk, supply dip, DC drop and current density, supply impedance and capacitors, filters with common mode chokes, ground bounce, heat, near field and emissions, live full-wave runs, and antenna design.
 
 The **Calculators** section works without a board: 13 small tools for track width, vias, pads, termination, crosstalk, capacitors, current and antennas. Each has a live 3D and 2D drawing with dimensions, graphs, and an Auto button that finds the values you don't know.
 

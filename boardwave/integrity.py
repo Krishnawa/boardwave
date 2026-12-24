@@ -178,10 +178,10 @@ def _targeted(nets):
     return [n for n, a in nets.items() if isinstance(a, dict) and a.get("target") and a.get("path") and a.get("segments")]
 
 
-def board_impedance(board: Board, folder, target=50.0, pair_target=90.0, own="", tol=10.0, shortest=5.0, seconds=240, say=None) -> Result:
+def board_impedance(board: Board, folder, target=50.0, pair_target=90.0, own="", tol=10.0, shortest=5.0, seconds=240, say=None, skip=()) -> Result:
     say = say or (lambda line: None)
     pairs = find_pairs(board)
-    long = [n for n in board.signal_nets() if board.net_length[n] >= shortest and len(board.pads_of(n)) >= 2]
+    long = [n for n in board.signal_nets() if n not in skip and board.net_length[n] >= shortest and len(board.pads_of(n)) >= 2]
     if not long:
         raise ValueError(f"No signal net has {shortest:g} mm of track or more")
     pairs = [p for p in pairs if p[0] in long and p[1] in long]
@@ -606,7 +606,7 @@ def chip_supply(board: Board, folder, chip, net="", inputs="", loads="", ripple=
     elif tree.path(net) and maker.zout is None and maker.lout is None:
         res.warnings.append("The regulator's own impedance is a typical value (2 mΩ and 20 nH). Take yours from its datasheet.")
     res.warnings.append("Above roughly 100 MHz the chip's own package and die take over. " + BY)
-    res.data = {"kisi": ic, "target": target, "f": f, "z": np.array([curve[q] for q in f])}
+    res.data = {"net": net, "volts": volts, "tree": tree, "capacitors": per["capacitors"], "kisi": ic, "target": target, "f": f, "z": np.array([curve[q] for q in f])}
     return res
 
 

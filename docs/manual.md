@@ -116,13 +116,23 @@ Click **Stackup**. If KiCad's values don't match your board maker's sheet, chang
 
 ## 5. Whole board
 
-These six tools check the complete board in one go. Use them first to find the nets and supplies that need a closer look, then open those in the other tools.
+These tools check the complete board in one go. Use them first to find the nets and supplies that need a closer look, then open those in the other tools.
 
 ### Missing data
 
 Start here. The list shows what the board file doesn't say, how much it matters, where to find it and where to enter it. **First** means a tool can't run without it. **Better** and **Detail** improve the numbers.
 
 ![The list of missing data](images/missing.png)
+
+### Power and signal report
+
+Runs all the checks of this group, one after the other, and puts the worst problems first. **Save results** stores it as `report.html`, a page you can print or send. It follows the reader's light or dark setting.
+
+![The report on the demo board](images/report.png)
+
+- **Serious** breaks a limit you gave or the limit of a standard. **Look at it** is close to one, or a weak spot on a clock or a known interface. **Note** only matters if that signal is fast.
+- Type where power comes in and what the chips draw. Without that, the supply checks can't run, and the report says so.
+- A real PCIe board with 429 nets took 4 minutes. A small board takes seconds.
 
 ### Impedance of every track
 
@@ -142,6 +152,28 @@ Pairs are found by their names: `_P` and `_N`, `+` and `-`, `DP` and `DN`. The t
 ![A pair with a detour in one line](images/pairs.png)
 
 The picture shows a small test board whose lower line takes a 2 mm detour. The impedance jumps there, and the detour causes the 11.7 ps of skew. Take the allowed skew from your interface's standard.
+
+### Interface check
+
+Compares USB, PCIe, DDR, HDMI, Ethernet, LVDS and MIPI connections with the main limits of their standard: impedance, loss, reflections, skew, via stubs and, where both chips are on the board, the eye. It follows a signal through series resistors and capacitors from chip to chip.
+
+![The USB pair of the test board passes](images/interfaces.png)
+
+- **by name** reads the standard from the net name or its class in KiCad. Check in the table that it is right.
+- For other names, pick the net and its **Standard**, or type a list such as `CAM_*=mipi_dphy, USB_D*=usb2` under **Standards by net**.
+- It is an early check, not a compliance test.
+
+### Return path check
+
+The current of a fast signal comes back in the plane right beside its track. This tool lists the places where it can't: tracks that cross a gap in the plane, and layer changes without a ground via nearby.
+
+![The slot under SLOT_NET, and two CLK vias far from the next ground via](images/returns.png)
+
+**Ground via within** is worked out from the rise time: 3.8 mm at 0.5 ns. Between two different planes, such as ground and 3.3 V, it looks for a capacitor that joins them. The planes are often left out on purpose under the contacts of an edge connector, so you can ignore those places.
+
+### Vias and their stubs
+
+A via that is used only part of the way down leaves an unused end, called a stub. The stub swallows the signal at one frequency. The table shows that frequency for every signal via, and the distance to the next ground via. A stub is marked when it can matter for the rise time you typed.
 
 ### Power tree
 
@@ -170,6 +202,27 @@ Shows the supply as one chip sees it, with the inductance from each capacitor to
 ![Inductance from each capacitor to the chip](images/chip.png)
 
 **Supply impedance and capacitors** in the Power group answers a different question: how the whole plane behaves. It needs copper planes. This tool works with tracks too. The curve shows the frequencies that KiSI reports, so its corners are not sharp in reality.
+
+### Try a fix
+
+Tests a change before you make it in KiCad. BoardWave changes a copy of the board and shows the result before and after. Your file is only read.
+
+![Moving C2 closer to the chip and adding a capacitor](images/tryfix.png)
+
+Write one or more changes, with `;` between them. Places are in mm, as KiCad shows them:
+
+| Write | It does |
+|---|---|
+| `move C5 62,38` | Moves a part with two pads. Add an angle to turn it: `move C5 62,38 90` |
+| `add 100nF 0402 64,35 +3V3` | Adds a capacitor between this supply and ground |
+| `C3=1uF` | Changes a value |
+| `remove C6` | Leaves a part out |
+| `via GND 40,22` | Adds a via |
+| `width CLK 0.3` | Changes the width of a net's tracks |
+
+- **Compare** chooses what to look at: the supply at a chip, or the signal on a net.
+- A moved part gets new vias to its planes, or a straight track to the nearest copper of its net. The notes say when there is no free room.
+- **Save results** also stores the changed copy. Open it in KiCad, fill the zones (press **B**) and run the design rule check before you use any of it.
 
 ## 6. Signals
 
@@ -245,6 +298,35 @@ openEMS sends a pulse down the trace, and you watch it bounce.
 - **The net is well matched** appears only when openEMS agrees, and it gives the largest echo openEMS saw. If openEMS shows an echo that the net's shape can't explain, BoardWave says so.
 - The openEMS grid is finer around pads and ground cuts, so a run on a net with pads takes two to three times as long as in version 0.3.0.
 
+### Eye diagram
+
+Lays all bits on top of each other as the receiver sees them. A wide open middle means that the data can be read.
+
+![The eye of the test board's USB pair at 5 Gbit/s](images/eye.png)
+
+- Enter the data rate, the rise time and the values of the driver and the receiver. For a net with a partner, such as `USB_DP`, the pair is worked out together and all values count per line.
+- **Eye height** is the opening in the middle of the bit, as a share of the full swing. An eye is called open from 65 % height and 50 % width. Your receiver's own limit is in its datasheet.
+- Noise from other nets, clock jitter and equalisers inside the chips are not included.
+
+### Termination helper
+
+Shows how much a net rings, and suggests a resistor against it.
+
+![CLK with and without its series resistor](images/termination.png)
+
+- It compares the net as it is with a series resistor at the driver and with two kinds of resistor at the end. If there is a series resistor on the board already, it also shows the net without it.
+- The series value is the line impedance minus the driver impedance. **Driver impedance** is in the chip's datasheet or its IBIS file.
+- With an IBIS file, type its path under **IBIS file**, for example `/home/me/mcu.ibs::PIO_8MA`. The part after `::` picks one output. BoardWave reads the resistance, edge time and voltage of that output, not its full curves.
+
+### Export to SPICE and Touchstone
+
+Writes nets as files for other simulators. Press **Save results** to store them.
+
+![Two nets of the demo board, ready to export](images/export.png)
+
+- A single net gives a Touchstone file (`.s2p`), a SPICE model (`.lib`) and a small test circuit (`-bench.cir`) for ngspice or LTspice.
+- A pair gives a `.s4p` file, models and test circuits for ngspice, Xyce and LTspice, and a KiCad schematic.
+
 ### Crosstalk map
 
 Leave both nets on **any** to check the whole board.
@@ -281,6 +363,17 @@ BoardWave finds the capacitors between the supply and ground, reads their values
 - **Meets target up to** is the frequency where the curve first crosses it. Above roughly 50 to 100 MHz the chip's own package and die capacitance take over.
 - Try changes without editing the board. **Leave out** `C3, C6` removes parts. **Change values** `C1=1uF` replaces a value.
 - ESR and ESL come from typical values for the part size, not from your exact part.
+
+### Supply dip over time
+
+A chip that wakes up draws more current within nanoseconds. This tool shows how far its supply falls, when, and which capacitor delivers the current at each moment.
+
+![The supply of U2 after a step of 0.5 A](images/dip.png)
+
+- The first dip depends on the inductance between the pins and the nearest small capacitors. A later dip comes from too little capacitance, or from the regulator.
+- Type the regulator's values from its datasheet if you can. Without them, a typical 2 mΩ and 20 nH are used, without the regulator's control loop.
+- **Chip's own capacitance** softens the first nanoseconds. Leave it at 0 for the worst case.
+- **Save results** stores the same circuit as a SPICE file.
 
 ### Filter on the board
 
@@ -513,6 +606,9 @@ BoardWave has been compared with known formulas and with openEMS. It has **not**
 | Impedance of the demo board's tracks, BoardWave | KiSI, 49.1, 64.7 and 73.2 Ω | 47.7, 63.0 and 70.3 Ω |
 | Voltage drop on the demo board's two supplies, BoardWave | KiSI, 2.6 and 1.58 mV | 2.6 and 1.5 mV |
 | Near-end crosstalk, peak | openEMS, −18.3 dB | −16.3 dB |
+| Supply dip, two capacitors and a regulator | ngspice | within 1.5 mV of 58 mV |
+| Overshoot of CLK without its series resistor | ngspice, running the exported files | 31 % against 28 % |
+| Via stub resonance on a real PCIe board | KiSI, 20.9 GHz | 22.4 GHz |
 | Coupled stripline and coplanar calculators | Exact formulas | within 3 % |
 | Patch calculator, bandwidth below −10 dB | openEMS, 67 MHz | within 25 % |
 
@@ -525,7 +621,8 @@ Real boards usually vary more than these differences. Board makers normally hold
 - **Heat:** still air or a fan is a single cooling figure over the whole board. Good for finding hot spots, not for a final temperature. It has been compared with hand calculations only.
 - **Crosstalk map:** side-by-side tracks on one layer only. Use a full-wave run for coupling between layers. Tracks with no plane beneath get a rough estimate, and a warning says so.
 - **Full wave:** copper has no thickness in the model, and solder mask is left out.
-- **Vias:** the fast solvers use a simple model, so check nets above about 5 GHz with openEMS.
+- **Vias:** the fast solvers include the unused end and the ground vias nearby, but not the exact shape of the clearance holes. Check nets above about 10 GHz with openEMS.
+- **Try a fix:** the copper zones of the changed copy are not filled again, so holes around new vias are missing until you do that in KiCad.
 - **Ground bounce:** a lumped circuit model that depends on the package inductance you enter.
 - **Whole board tools:** two pads must be joined by tracks for a net to be measured. Nets that pass through a resistor or connector are measured up to it.
 - **Power tree:** diodes and transistors are not followed. Type the pad behind them as an input.
