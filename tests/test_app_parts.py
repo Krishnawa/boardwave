@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import shapely
 
 from boardwave import blender, live, pick, power, scene, signal, thermal
 from boardwave.board import load_board
@@ -76,13 +77,26 @@ def test_blender_export_holds_the_result(board, tmp_path, monkeypatch, make):
     script = blender.export(board, tmp_path, res, m)
     info = json.loads((tmp_path / "scene.json").read_text())
     data = np.load(tmp_path / "data.npz")
-    assert script.name == "open_in_blender.py" and info["styles"] == ["Realistic", "Futuristic"]
-    assert info["glb"] is None and {q["role"] for q in info["meshes"]} >= {"board", "copper", "part"}
+    assert script.name == "open_in_blender.py" and info["styles"] == ["Realistic", "Futuristic"] and info["seconds"] == blender.SECONDS
+    assert info["glb"] is None and {q["role"] for q in info["meshes"]} >= {"board", "copper", "part", "solder"}
     assert any(k.startswith("field_") for k in data.files)
     assert all(np.isfinite(data[k]).all() for k in data.files if k.startswith("field_") and data[k].dtype.kind == "f")
     title, (plot, x) = next(iter(res.data["cursor"].items())) if "cursor" in res.data else (None, (0, []))
     if title == m.title:
         assert len(x) == frame_count(m) and plot < len(res.plots)
+
+
+def test_solder_joints_sit_on_their_pads(board):
+    c = board.component("U1")
+    v, t = blender.solder(c, board.thickness)
+    assert t.max() < len(v) and np.isfinite(v).all()
+    assert v[:, 2].min() >= board.thickness and v[:, 2].max() < board.thickness + 0.2
+    a, b, d = (v[t[:, k]] for k in range(3))
+    assert (np.cross(b - a, d - a)[:, 2] > -1e-9).all()        # every face looks up
+    pads = shapely.union_all([p.shape for p in c.pads]).buffer(0.01)
+    assert shapely.contains_xy(pads, v[:, 0], v[:, 1]).all()
+    pin = blender.solder(board.component("J1"), board.thickness)[0]
+    assert pin[:, 2].min() < 0 and pin[:, 2].max() > board.thickness       # a pin is soldered on both sides
 
 
 def test_export_window_lists_what_is_written(board, monkeypatch):

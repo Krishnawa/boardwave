@@ -23,6 +23,7 @@ from .scene import board_meshes, map_frames, slab, slice_grid
 
 SCRIPT = Path(__file__).with_name("blender_scene.py")
 MIN_BLENDER = (4, 2)
+SECONDS = 24.0                  # length of the animation
 APP = "org.blender.Blender"
 
 
@@ -138,6 +139,35 @@ def body(board, c):
     if metal:
         out.append((c.ref + " pins", *_joined(metal), "#d8b04a" if through and kind == "CONN" else "#c9ccd2", 1.0))
     return out
+
+
+def solder(c, top):
+    """(vertices, triangles) of the solder joints of one part: it rises from the edge of a pad to its pin."""
+    pts, tris, n, sides = [], [], 0, 28
+    turn = np.linspace(0, 2 * np.pi, sides, endpoint=False)
+    for p in c.pads:
+        if p.shape.is_empty or p.shape.geom_type != "Polygon":
+            continue
+        ring = np.array([p.shape.exterior.interpolate(t, normalized=True).coords[0] for t in np.arange(sides) / sides])
+        if not p.shape.exterior.is_ccw:
+            ring = ring[::-1]
+        mid = np.array(p.shape.centroid.coords[0])
+        small = min(np.ptp(ring[:, 0]), np.ptp(ring[:, 1])) / 2
+        if p.drill:
+            a = np.arctan2(*(ring - (p.x, p.y)).T[::-1])
+            inner, high = np.c_[np.cos(a), np.sin(a)] * p.drill * 0.3 + (p.x, p.y), min(0.5 * p.drill, 0.7)
+            faces = (True, False)
+        else:
+            inner, high = mid + (ring - mid) * 0.05, float(np.clip(0.4 * small, 0.04, 0.16))
+            faces = (p.layers[0] == "F.Cu",)
+        for up in faces:
+            levels = [np.c_[ring + (inner - ring) * t, np.full(sides, (top + 0.01 + high * t ** 1.4) if up else (-0.04 - high * t ** 1.4))] for t in (0, 0.2, 0.4, 0.6, 0.8, 1)]
+            s = np.arange(sides); q = (s + 1) % sides
+            t = [np.r_[np.c_[s, q, q + sides], np.c_[s, q + sides, s + sides]] + k * sides for k in range(len(levels) - 1)]
+            t.append(np.c_[np.zeros(sides - 2, int), s[1:-1], s[2:]] + (len(levels) - 1) * sides)
+            t = np.concatenate(t)
+            pts.append(np.concatenate(levels)); tris.append((t if up else t[:, ::-1]) + n); n += len(pts[-1])
+    return (np.concatenate(pts), np.concatenate(tris)) if pts else None
 
 
 # ---- the result as pictures over time -------------------------------------------
@@ -342,7 +372,7 @@ def _stem(board):
     return re.sub(r"[^\w.-]+", "_", Path(board.path).stem) if board else "antenna"
 
 
-def export(board, folder, res=None, m=None, seconds=8.0, style="both", say=lambda s: None):
+def export(board, folder, res=None, m=None, seconds=SECONDS, style="both", say=lambda s: None):
     """Writes the export folder. Returns the path of the script."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -378,6 +408,9 @@ def export(board, folder, res=None, m=None, seconds=8.0, style="both", say=lambd
             if missing is None or c.ref in missing or _no_model(board, c):
                 for name, p, t, colour, metal in body(board, c):
                     add(name, p, t, colour, metal, "part")
+        joints = [q for q in (solder(c, board.thickness) for c in board.components if detect(c)[0] != "NONE") if q]
+        if joints:
+            add("Solder", *_joined(joints), "#d5d8dc", 1.0, "solder")
         bounds, top, finish = board.outline.bounds, board.thickness, _finish(board)
     info = {"min_blender": MIN_BLENDER, "name": _stem(board), "bounds": [float(v) for v in bounds], "top": float(top), "meshes": meshes,
             "glb": "board.glb" if ant is None and missing is not None else None, "glb_z": float(board.copper[-1].thickness) if ant is None else 0.0,

@@ -2,8 +2,9 @@
 
     blender --python open_in_blender.py
 
-makes one scene for each look, with keyframes for the field and the camera. Everything moves with one
-number: the custom property "step" on the object "BoardWave time". Change its two keyframes to change the timing.
+makes one scene for each look, with keyframes for the field and the camera. The object "BoardWave time" holds
+two numbers: "step" is the step of the simulation, "show" fades the result in and out. The last frame leads
+back into the first one, so the animation can play as a loop.
 
 After --  it also takes:  --save file.blend   --video Style=file.mp4   --still Style=file.png   --at 0.5   --size 1920x1080
 """
@@ -15,13 +16,14 @@ import sys
 
 import bpy
 import numpy as np
+from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if not os.path.exists(os.path.join(HERE, "scene.json")) and getattr(bpy.context, "space_data", None) and getattr(bpy.context.space_data, "text", None):
     HERE = os.path.dirname(bpy.path.abspath(bpy.context.space_data.text.filepath))      # started from the Text Editor
 FPS = 30
 UNIT = 0.1                      # one Blender unit is 10 mm
-LEAD = 15                       # frames before the field starts and after it ends
+FADE = 24                       # frames in which the result appears, and leaves again before the loop starts over
 
 
 def say(text):
@@ -59,6 +61,26 @@ def setv(node, names, value):
         if n in node.inputs:
             node.inputs[n].default_value = value
             return
+
+
+def noise(n, scale, detail=2.0, stretch=None):
+    """Fine unevenness. The scale counts bumps per Blender unit, which is 10 mm."""
+    g, t = n.new("ShaderNodeNewGeometry"), n.new("ShaderNodeTexNoise")
+    at = g.outputs["Position"]
+    if stretch:
+        m = n.new("ShaderNodeVectorMath", operation="MULTIPLY")
+        m.inputs[1].default_value = stretch
+        n.link(at, m.inputs[0]); at = m.outputs[0]
+    n.link(at, t.inputs["Vector"])
+    setv(t, ["Scale"], scale); setv(t, ["Detail"], detail)
+    return t.outputs[0]
+
+
+def bump(n, shader, height, strength, distance=0.002):
+    b = n.new("ShaderNodeBump")
+    setv(b, ["Strength"], strength); setv(b, ["Distance"], distance)
+    n.link(height, b.inputs["Height"])
+    n.link(b.outputs[0], shader.inputs["Normal"])
 
 
 class Nodes:
@@ -143,6 +165,50 @@ def principled(name, colour, metal=0.0, rough=0.4, alpha=1.0, glow=None, strengt
     return m
 
 
+def surface(name, colour, metal=0.0, rough=0.4, grain=0.0, scale=60.0, dents=0.0, dent_scale=8.0, coat=0.0):
+    """A real surface: its roughness varies a little (grain) and it is not perfectly flat (dents)."""
+    m, n = material(name)
+    b = n.new("ShaderNodeBsdfPrincipled")
+    setv(b, ["Base Color"], colour); setv(b, ["Metallic"], metal); setv(b, ["Coat Weight", "Clearcoat"], coat)
+    n.link(n.math("MULTIPLY_ADD", noise(n, scale), 2 * grain, rough - grain, clamp=True), b.inputs["Roughness"])
+    if dents:
+        bump(n, b, noise(n, dent_scale), dents)
+    output(n, b.outputs[0])
+    return m
+
+
+def solder_mask(name, colour, thin=1.0):
+    """Lacquer: it tints the copper and laminate below it and has a gloss of its own."""
+    m, n = material(name, True)
+    c = np.array(colour[:3])
+    deep = c.max() - c.min() < 0.3 * c.max()        # black and white masks hide what is below, coloured ones do not
+    tint = (np.maximum(c, 1e-4) / max(c.max(), 1e-4)) ** 0.6 * 0.6
+    clear, b, mix = n.new("ShaderNodeBsdfTransparent"), n.new("ShaderNodeBsdfPrincipled"), n.new("ShaderNodeMixShader")
+    clear.inputs[0].default_value = (*tint, 1)
+    setv(b, ["Base Color"], colour); setv(b, ["Coat Weight", "Clearcoat"], 0.35); setv(b, ["Coat Roughness", "Clearcoat Roughness"], 0.16)
+    n.link(n.math("MULTIPLY_ADD", noise(n, 40), 0.1, 0.27), b.inputs["Roughness"])
+    bump(n, b, noise(n, 9), 0.12)
+    mix.inputs[0].default_value = (0.93 if deep else 0.5) * thin
+    n.link(clear.outputs[0], mix.inputs[1]); n.link(b.outputs[0], mix.inputs[2])
+    output(n, mix.outputs[0])
+    return m
+
+
+def laminate(name, colour, alpha=1.0):
+    """FR-4: resin with a faint weave of glass fibre."""
+    m, n = material(name, alpha < 1)
+    b, g, at, up = n.new("ShaderNodeBsdfPrincipled"), n.new("ShaderNodeNewGeometry"), n.new("ShaderNodeSeparateXYZ"), n.new("ShaderNodeSeparateXYZ")
+    n.link(g.outputs["Position"], at.inputs[0])
+    wave = lambda v: n.math("SINE", n.math("MULTIPLY", v, 2 * math.pi / 0.06))          # threads 0.6 mm apart
+    weave = n.math("MULTIPLY_ADD", n.math("MULTIPLY", wave(at.outputs[0]), wave(at.outputs[1])), 0.5, 0.5)
+    n.link(g.outputs["Normal"], up.inputs[0])
+    dark = n.math("MULTIPLY_ADD", n.math("GREATER_THAN", n.math("ABSOLUTE", up.outputs[2]), 0.5), 0.35 * alpha - 1.0, 1.0)     # sawn edges are paler than the faces
+    n.link(n.ramp(n.math("MULTIPLY", dark, n.math("MULTIPLY_ADD", weave, 0.08, 0.92)), [(0.0, (0, 0, 0, 1)), (1.0, colour)]), b.inputs["Base Color"])
+    setv(b, ["Roughness"], 0.6); setv(b, ["Alpha"], alpha)
+    output(n, b.outputs[0])
+    return m
+
+
 def emission(name, colour, strength=1.0):
     m, n = material(name)
     e = n.new("ShaderNodeEmission")
@@ -212,11 +278,19 @@ class Look:
         self.time = self.put(bpy.data.objects.new("BoardWave time", None))
         self.time.hide_render = True
         self.last = max(self.f["frames"] - 1, 1) if self.f else 1
-        self.time["step"] = 0.0
-        self.time.keyframe_insert('["step"]', frame=1 + LEAD)
-        self.time["step"] = float(self.last)
-        self.time.keyframe_insert('["step"]', frame=self.total - LEAD)
+        self.time["step"], self.time["show"] = 0.0, 1.0
+        self.travel = bool(self.f) and self.f["kind"] == "slice"
+        self.end = self.total - FADE - min(FADE, self.total // 12)       # the last step stays for a moment, then fades
+        if self.travel:                             # the cut goes along the trace and comes back
+            for fr in self.stops(6):
+                self.key(self.time, '["step"]', self.step_at(fr), fr)
+        else:
+            for fr, v in ((1 + FADE // 2, 0.0), (self.end, float(self.last)), (self.total, float(self.last)), (self.total + 1, 0.0)):
+                self.key(self.time, '["step"]', v, fr)
         interpolate(self.time, "LINEAR")
+        if not self.travel:
+            for fr, v in ((1, 0.0), (1 + FADE, 1.0), (self.total + 1 - FADE, 1.0), (self.total + 1, 0.0)):
+                self.key(self.time, '["show"]', v, fr)
         self.board(board_objects)
         self.camera(); self.light()
         if self.f:
@@ -230,18 +304,47 @@ class Look:
             o.parent = parent
         return o
 
+    def key(self, owner, path, value, frame):
+        if path.startswith("["):
+            owner[path[2:-2]] = value
+        else:
+            setattr(owner, path, value)
+        owner.keyframe_insert(path, frame=frame)
+
+    def stops(self, every):
+        """Evenly spread frames from the first one to the one after the last, which looks the same."""
+        return np.linspace(1, self.total + 1, max(8, round(self.total / every)) + 1)
+
+    def step_at(self, frame):
+        if self.travel:
+            return self.last * (1 - math.cos(2 * math.pi * (frame - 1) / self.total)) / 2
+        first = 1 + FADE // 2
+        return self.last * min(max((frame - first) / (self.end - first), 0.0), 1.0)
+
     def drive(self, owner, path, expression="step"):
         d = owner.driver_add(path).driver
-        v = d.variables.new()
-        v.name = "step"
-        v.targets[0].id = self.time
-        v.targets[0].data_path = '["step"]'
+        for name in ("step", "show"):
+            if name in expression:
+                v = d.variables.new()
+                v.name = name
+                v.targets[0].id = self.time
+                v.targets[0].data_path = f'["{name}"]'
         d.expression = expression
 
-    def clock(self, n):
-        v = n.new("ShaderNodeValue", label="step")
-        self.drive(v.outputs[0], "default_value")
+    def clock(self, n, name="step"):
+        v = n.new("ShaderNodeValue", label=name)
+        self.drive(v.outputs[0], "default_value", name)
         return v.outputs[0]
+
+    def loop(self, *owners):
+        """Repeats the camera move for ever, without a jerk where it starts over."""
+        for o in owners:
+            interpolate(o, "BEZIER")
+            for c in curves(o):
+                c.modifiers.new("CYCLES")
+                for k in c.keyframe_points:
+                    k.handle_left_type = k.handle_right_type = "AUTO"
+                c.update()
 
     # ---- the board ---------------------------------------------------------
     def board(self, objects):
@@ -249,11 +352,14 @@ class Look:
         inside = self.f and (self.f["kind"] == "slice" or self.f.get("inside"))
         thin = 0.6 if inside else 1.0
         if real:
-            self.mats = {"PCB": principled("FR-4", linear(f["mask"] if inside else "#8f7f4e"), rough=0.7, alpha=0.45 if inside else 1.0),
-                         "soldermask": principled("Solder mask", linear(f["mask"]), rough=0.45, alpha=0.88 * thin, coat=0.1),
-                         "copper": principled("Copper", linear("#b8683a"), 1.0, 0.3), "via": principled("Via", linear(f["pads"]), 1.0, 0.3),
-                         "pad": principled("Pad finish", linear(f["pads"]), 1.0, 0.22), "silkscreen": principled("Silkscreen", linear(f["silk"]), rough=0.8),
-                         "board": principled("Board", linear(f["mask"]), rough=0.45, alpha=0.9 * thin, coat=0.1)}
+            mask, pads = linear(f["mask"]), linear(f["pads"])
+            plated = dict(metal=1.0, rough=0.24, grain=0.05) if f["gold"] else dict(metal=1.0, rough=0.2, grain=0.07, dents=0.5, dent_scale=14)
+            self.mats = {"PCB": laminate("FR-4", mask if inside else linear("#a8955c"), 0.45 if inside else 1.0),
+                         "soldermask": solder_mask("Solder mask", mask, thin),
+                         "copper": surface("Copper", linear("#f0b48c"), 0.55, 0.32, 0.08), "via": surface("Via", pads, **plated),
+                         "pad": surface("Pad finish", pads, **plated), "silkscreen": surface("Silkscreen", linear(f["silk"]), rough=0.75, grain=0.1),
+                         "solder": surface("Solder", linear("#d5d8dc"), 1.0, 0.17, 0.06, dents=0.35, dent_scale=20),
+                         "board": principled("Board", mask, rough=0.3, alpha=0.9 * thin, coat=0.35)}
         else:
             dim = (0.0, 0.16, 0.55, 1)
             self.mats = {"PCB": principled("Dark board", (0.002, 0.004, 0.012, 1), rough=0.25, alpha=0.5 if inside else 1.0),
@@ -262,7 +368,7 @@ class Look:
                          "via": principled("Glowing via", (0.0, 0.03, 0.08, 1), 0.5, 0.4, glow=(0.0, 0.35, 0.8, 1), strength=0.9),
                          "pad": principled("Glowing pad", (0.0, 0.03, 0.08, 1), 0.5, 0.4, glow=(0.0, 0.35, 0.8, 1), strength=0.8),
                          "silkscreen": principled("Dim silkscreen", (0.01, 0.02, 0.05, 1), glow=(0.05, 0.25, 0.6, 1), strength=0.25)}
-            self.mats["board"] = self.mats["PCB"]
+            self.mats["board"], self.mats["solder"] = self.mats["PCB"], self.mats["pad"]
             self.edge = glow_edge("Part", (0.004, 0.008, 0.02, 1), (0.05, 0.45, 1.0, 1), 1.6)
         for src, role in objects:
             o = src.copy()                          # the shapes are shared, only the materials differ
@@ -278,7 +384,7 @@ class Look:
 
     # ---- the result ----------------------------------------------------------
     def level(self, n, uv, cols, rows, w, h, name="field_atlas"):
-        """0..1 value at the present step, blended between the two nearest steps of the simulation."""
+        """0..1 value at the present step, blended between the nearest steps of the simulation."""
         img = bpy.data.images.get(name) or picture(name, self.data[name])
         u, v = uv
         u = n.math("MULTIPLY_ADD", u, (w - 1) / w, 0.5 / w)
@@ -292,16 +398,24 @@ class Look:
             c = n.math("FLOORED_MODULO", k, cols)
             r = n.math("FLOOR", n.math("DIVIDE", n.math("ADD", k, 0.001), cols))
             return n.image(img, n.xy(n.math("DIVIDE", n.math("ADD", c, u), cols), n.math("DIVIDE", n.math("ADD", r, v), rows)))
-        a, b = tile(k), tile(n.math("MINIMUM", n.math("ADD", k, 1), self.f["frames"] - 1))
-        p = n.math("SUBTRACT", t, k)
-        return n.math("ADD", n.math("MULTIPLY", a, n.math("SUBTRACT", 1.0, p)), n.math("MULTIPLY", b, p))
+        p, top = n.math("SUBTRACT", t, k), self.f["frames"] - 1
+        near = lambda j: tile(n.math("MAXIMUM", n.math("MINIMUM", n.math("ADD", k, j), top), 0))
+        # a smooth curve through four steps: with a straight blend of two, a slow wave would pulse
+        poly = lambda c3, c2, c1, c0: n.math("MULTIPLY_ADD", n.math("MULTIPLY_ADD", n.math("MULTIPLY_ADD", p, c3, c2), p, c1), p, c0)
+        total = 0.0
+        for j, c in ((-1, (-0.5, 1.0, -0.5, 0.0)), (0, (1.5, -2.5, 0.0, 1.0)), (1, (-1.5, 2.0, 0.5, 0.0)), (2, (0.5, -0.5, 0.0, 0.0))):
+            total = n.math("MULTIPLY_ADD", near(j), poly(*c), total)
+        return total
 
     def uv(self, n):
         c, s = n.new("ShaderNodeTexCoord"), n.new("ShaderNodeSeparateXYZ")
         n.link(c.outputs["UV"], s.inputs[0])
         return s.outputs[0], s.outputs[1]
 
-    def field_shader(self, m, n, level, alpha, solid=False):
+    def field_shader(self, m, n, level, alpha, solid=False, fade=True):
+        if fade and not self.travel:
+            show = self.clock(n, "show")
+            alpha = show if alpha is None else n.math("MULTIPLY", alpha, show)
         signed = self.f["signed"]
         much = n.math("MULTIPLY", n.math("ABSOLUTE", n.math("SUBTRACT", level, 0.5)), 2.0) if signed else level
         if self.real:
@@ -349,9 +463,12 @@ class Look:
             for k, h in enumerate(self.data["field_lift"]):
                 key = o.shape_key_add(name=f"Step {k}", from_mix=False)
                 co = verts.copy()
-                co[:, 2] += (h.ravel() + 0.35 * abs(h.ravel())) * amp * 0.75
+                q = h.ravel()
+                co[:, 2] += np.maximum((q + 0.35 * abs(q)) * amp * 0.75, -0.2)      # never down into the copper
                 key.data.foreach_set("co", co.astype(np.float32).ravel())
-                self.drive(key, "value", f"max(0, 1 - abs(step - {k}))")
+                key.slider_min = -1
+                d = f"abs(step - {k})"              # the same smooth curve as in the colours
+                self.drive(key, "value", f"show * ((1.5 * {d} - 2.5) * {d} * {d} + 1 if {d} < 1 else ((2.5 - 0.5 * {d}) * {d} - 4) * {d} + 2 if {d} < 2 else 0)")
         self.focus([f["x"][0], f["y"][0]], [f["x"][1], f["y"][1]])
 
     def tubes(self):
@@ -407,15 +524,15 @@ class Look:
         self.field_shader(m, n, lev, None)
         me.materials.append(m)
         turn = np.unwrap(np.arctan2(d["field_across"][:, 1], d["field_across"][:, 0]))
-        first, last = 1 + LEAD, self.total - LEAD
-        for k, ((x, y), q) in enumerate(zip(d["field_centre"], turn)):
-            at = first + (last - first) * k / max(len(turn) - 1, 1)
-            o.location, o.rotation_euler = (x, y, 0), (0, 0, q)
-            o.keyframe_insert("location", frame=at); o.keyframe_insert("rotation_euler", frame=at)
+        steps, c = np.arange(len(turn)), d["field_centre"]
+        frames = self.stops(6)
+        at = np.array([self.step_at(fr) for fr in frames])
+        for fr, x, y, q in zip(frames, np.interp(at, steps, c[:, 0]), np.interp(at, steps, c[:, 1]), np.interp(at, steps, turn)):
+            self.key(o, "location", (x, y, 0), fr); self.key(o, "rotation_euler", (0, 0, q), fr)
         interpolate(o, "LINEAR")
-        self.ride(d["field_centre"], a1 - a0, first, last)
+        self.ride(c, a1 - a0)
 
-    def ride(self, centre, wide, first, last):
+    def ride(self, centre, wide):
         """The camera follows the cut along the trace, looking at it from ahead and to the side."""
         x0, y0, x1, y1 = self.info["bounds"]
         way = centre[-1] - centre[0]
@@ -424,12 +541,13 @@ class Look:
         for o in (self.cam, self.target):
             o.animation_data_clear()
         z = self.info["top"] * UNIT
-        for k in np.unique(np.linspace(0, len(centre) - 1, 6).astype(int)):
-            p = ((centre[k][0] - (x0 + x1) / 2) * UNIT, (centre[k][1] - (y0 + y1) / 2) * UNIT)
-            at = first + (last - first) * k / max(len(centre) - 1, 1)
-            self.target.location = (p[0], p[1], z - 0.05 * d)
-            self.cam.location = (p[0] + d * math.cos(e) * math.cos(a), p[1] + d * math.cos(e) * math.sin(a), z + d * math.sin(e))
-            self.target.keyframe_insert("location", frame=at); self.cam.keyframe_insert("location", frame=at)
+        few = np.unique(np.linspace(0, len(centre) - 1, 6).astype(int))        # rounds off the corners of the trace
+        for fr in self.stops(20):
+            s = self.step_at(fr)
+            p = [(np.interp(s, few, centre[few, i]) - mid) * UNIT for i, mid in enumerate(((x0 + x1) / 2, (y0 + y1) / 2))]
+            self.key(self.target, "location", (p[0], p[1], z - 0.05 * d), fr)
+            self.key(self.cam, "location", (p[0] + d * math.cos(e) * math.cos(a), p[1] + d * math.cos(e) * math.sin(a), z + d * math.sin(e)), fr)
+        self.loop(self.cam, self.target)
 
     def poster(self):
         f = self.f
@@ -465,7 +583,7 @@ class Look:
         self.orbit((0, 0), ((x1 - x0) / 2 * UNIT, (y1 - y0) / 2 * UNIT))
 
     def focus(self, lo, hi):
-        """Ends the camera move at the part of the board where something happens."""
+        """Lets the camera come close to the part of the board where something happens."""
         x0, y0, x1, y1 = self.info["bounds"]
         c = ((lo[0] + hi[0] - x0 - x1) / 2 * UNIT, (lo[1] + hi[1] - y0 - y1) / 2 * UNIT)
         least = 0.2 * max(x1 - x0, y1 - y0)
@@ -499,14 +617,15 @@ class Look:
         low = 54 if (self.info.get("field") or {}).get("kind") == "grid" else 38      # maps are seen from higher up, so tall parts hide less
         for o in (self.cam, self.target):
             o.animation_data_clear()
-        # start wide, swing round and close in on the result
-        for t, az, el, h, c in ((0.0, -118, 42, whole, (0, 0)), (0.45, -102, low + 6, half, centre), (1.0, -76 if full else -70, low, half, centre)):
-            cam, target = self.aim(c, h, az, el, tall)
-            at = 1 + t * (self.total - 1)
-            self.target.location, self.cam.location = target, cam
-            self.target.keyframe_insert("location", frame=at); self.cam.keyframe_insert("location", frame=at)
-        for o in (self.cam, self.target):
-            interpolate(o, "BEZIER")
+        # start wide, swing round slowly while closing in on the result, and end where it started
+        centre, half, whole = (np.array(q, float) for q in (centre, half, whole))
+        for fr in self.stops(20):
+            p = (1 - math.cos(2 * math.pi * (fr - 1) / self.total)) / 2
+            q = min(p * 1.5, 1.0)
+            q = q * q * (3 - 2 * q)
+            cam, target = self.aim(centre * q, whole + (half - whole) * q, -112 + (34 if full else 40) * p, 42 + (low - 42) * q, tall)
+            self.key(self.target, "location", target, fr); self.key(self.cam, "location", cam, fr)
+        self.loop(self.cam, self.target)
 
     def light(self):
         z = self.size
@@ -515,20 +634,26 @@ class Look:
         if not w.node_tree:
             w.use_nodes = True
         bg = next((q for q in w.node_tree.nodes if q.type == "BACKGROUND"), None)
-        bg.inputs[0].default_value = (0.16, 0.18, 0.22, 1) if self.real else (0.002, 0.004, 0.012, 1)
-        bg.inputs[1].default_value = 0.5 if self.real else 1.0
-        lamps = [((-0.9, -0.7, 1.5), 1.1, 26, (1, 0.96, 0.9)), ((1.2, 0.3, 0.9), 0.8, 10, (0.8, 0.9, 1)), ((0.1, 1.4, 0.7), 1.4, 13, (1, 1, 1))] if self.real \
-            else [((-0.8, 1.2, 1.1), 1.2, 9, (0.2, 0.5, 1)), ((1.2, -0.6, 0.8), 0.8, 4, (0.4, 0.3, 1))]
+        bg.inputs[0].default_value = (0.002, 0.004, 0.012, 1)
+        if self.real:                               # a photo studio: dark low down, a bright ceiling that shows up in metal and gloss
+            n = Nodes(w.node_tree)
+            at, part = n.new("ShaderNodeTexCoord"), n.new("ShaderNodeSeparateXYZ")
+            n.link(at.outputs["Generated"], part.inputs[0])
+            n.link(n.ramp(n.math("MULTIPLY_ADD", part.outputs[2], 0.5, 0.5), [(0.0, (0.02, 0.021, 0.024, 1)), (0.52, (0.05, 0.053, 0.06, 1)), (0.72, (0.2, 0.21, 0.23, 1)), (1.0, (0.6, 0.62, 0.66, 1))]), bg.inputs[0])
+        # key light from the left, a cool one from the right and one behind whose reflection slides over the lacquer
+        lamps = [((-1.1, -0.5, 1.5), (1.3, 1.3), 30, (1, 0.95, 0.88)), ((1.4, -0.1, 0.9), (0.7, 1.2), 11, (0.82, 0.91, 1)), ((0.75, 1.35, 1.25), (0.9, 0.5), 11, (1, 1, 1))] if self.real \
+            else [((-0.8, 1.2, 1.1), (1.2, 1.2), 9, (0.2, 0.5, 1)), ((1.2, -0.6, 0.8), (0.8, 0.8), 4, (0.4, 0.3, 1))]
         for at, wide, watts, colour in lamps:
-            L = bpy.data.lights.new("Light", "AREA")
-            L.energy, L.size, L.color = watts * z * z, wide * z, colour
-            L.specular_factor = 0.3 if self.real else 0.15      # no hard mirror image of the lamp on the board
-            o = self.put(bpy.data.objects.new("Light", L))
+            L = bpy.data.lights.new("Softbox" if self.real else "Light", "AREA")
+            L.shape = "RECTANGLE"
+            L.energy, L.size, L.size_y, L.color = watts * z * z, wide[0] * z, wide[1] * z, colour
+            L.specular_factor = 0.7 if self.real else 0.15
+            o = self.put(bpy.data.objects.new(L.name, L))
             o.location = [q * z for q in at]
             o.rotation_euler = (-o.location).to_track_quat("-Z", "Y").to_euler()
         r = 14 * z
         floor = mesh("Floor", [(-r, -r, 0), (r, -r, 0), (r, r, 0), (-r, r, 0)], [(0, 1, 2, 3)])
-        floor.materials.append(principled("Floor", (0.045, 0.048, 0.055, 1), rough=0.55) if self.real else principled("Floor", (0.001, 0.002, 0.006, 1), rough=0.22))
+        floor.materials.append(surface("Studio table", (0.05, 0.053, 0.06, 1), rough=0.5, grain=0.02, scale=6) if self.real else principled("Floor", (0.001, 0.002, 0.006, 1), rough=0.22))
         o = self.put(bpy.data.objects.new("Floor", floor))
         o.location.z = -(self.info["top"] * 1.0 + 1.5) * UNIT
 
@@ -563,29 +688,35 @@ class Look:
         names = f["labels"]
         if f["frames"] > 1 and any(names):
             every = max(1, math.ceil(len(names) / 45))
-            for k in range(0, len(names), every):
-                o = self.text(names[k], 0.0165, ink, self.cam, (left, top - 0.056, -1))
-                first, last = self.at(k), self.at(k + every)
+            fading = self.fading("Step ink " + self.style, (0.92, 0.95, 1, 1))
+            shown = np.array([min(int(self.step_at(fr) + 0.001), len(names) - 1) // every for fr in range(1, self.total + 1)])
+            for k in np.unique(shown):
+                o = self.text(names[k * every], 0.0165, fading, self.cam, (left, top - 0.056, -1))
+                on = shown == k
+                turns = [0, *(np.flatnonzero(on[1:] != on[:-1]) + 1)]
                 for path in ("hide_render", "hide_viewport"):
-                    for fr, hidden in ((0, k > 0), (first, False), (last, k + every < len(names))):
-                        if fr == 0 and k == 0:
-                            continue
-                        setattr(o, path, hidden)
-                        o.keyframe_insert(path, frame=fr)
+                    for i in turns:
+                        self.key(o, path, not on[i], int(i) + 1)
                 interpolate(o, "CONSTANT")
         dur = f.get("duration")
-        clock = {"sweep": "Frequency sweep, not real time", "steady": "Steady result, shown building up", "travel": "The cut moves along the trace",
+        clock = {"sweep": "Frequency sweep, not real time", "steady": "Steady result, shown building up", "travel": "The cut moves along the trace and back",
                  "time": "Every step comes from the simulation"}[f["clock"]]
         if dur:
-            run = (self.total - 2 * LEAD) / FPS
+            run = (self.end - 1 - FADE // 2) / FPS
             clock = f"{dur * 1e9:.2g} ns of real time, slowed down {run / dur / 1e9:.2g} billion times"
         self.text(clock, 0.0095, soft, self.cam, (left, -0.186, -1))
         self.bar(ink, soft, left)
         if info.get("plot"):
             self.plot(info["plot"], ink, soft)
 
-    def at(self, step):
-        return 1 + LEAD + (self.total - 1 - 2 * LEAD) * min(step, self.last) / self.last if step <= self.last else self.total + 1
+    def fading(self, name, colour):
+        """Ink that comes and goes with the result."""
+        m, n = material(name, True)
+        e, clear, mix = n.new("ShaderNodeEmission"), n.new("ShaderNodeBsdfTransparent"), n.new("ShaderNodeMixShader")
+        e.inputs[0].default_value = colour
+        n.link(self.clock(n, "show"), mix.inputs[0]); n.link(clear.outputs[0], mix.inputs[1]); n.link(e.outputs[0], mix.inputs[2])
+        output(n, mix.outputs[0])
+        return m
 
     def bar(self, ink, soft, x):
         """Colour scale."""
@@ -593,7 +724,7 @@ class Look:
         y, h, w = -0.165, 0.075, 0.007
         m, n = material("Scale " + self.style)
         _, v = self.uv(n)
-        self.field_shader(m, n, v, None, solid=True)
+        self.field_shader(m, n, v, None, solid=True, fade=False)
         self.flat("Scale", [(x, y, -1), (x + w, y, -1), (x + w, y + h, -1), (x, y + h, -1)], [(0, 1, 2, 3)], m, [(0, 0), (1, 0), (1, 1), (0, 1)])
         digits = 3 if f["lo"] <= 0 or f["hi"] / f["lo"] > 1.05 else 6
         name = lambda v: "0" if abs(v) < 0.005 * abs(f["hi"]) else f"{v:.{digits}g}" if 0.01 <= abs(v) < 1e4 else f"{v:.1e}"
@@ -641,7 +772,7 @@ class Look:
             n.link(n.ramp(v, [(0.0, shades[i]), (0.49, shades[i]), (0.51, (1, 0.02, 0.01, 1)), (1.0, (1, 0.02, 0.01, 1))]), e.inputs[0])
             e.inputs[1].default_value = 1.6
             shown = n.math("GREATER_THAN", n.math("ADD", self.clock(n), 0.001), n.math("MULTIPLY", u, self.last))
-            n.link(shown, mix.inputs[0]); n.link(clear.outputs[0], mix.inputs[1]); n.link(e.outputs[0], mix.inputs[2]); output(n, mix.outputs[0])
+            n.link(n.math("MULTIPLY", shown, self.clock(n, "show")), mix.inputs[0]); n.link(clear.outputs[0], mix.inputs[1]); n.link(e.outputs[0], mix.inputs[2]); output(n, mix.outputs[0])
             at = np.array(s["at"]) / self.last
             self.flat("Curve " + s["label"], verts, np.c_[j, j + 1, j + 1 + k, j + k], m, np.r_[np.c_[at, red], np.c_[at, red]])
             if len(p["series"]) > 1:
@@ -681,7 +812,13 @@ def real_part(m):
     gold = c[0] > 0.45 and c[1] > 0.3 and c[2] < 0.45 * c[0] and c[0] > c[1]
     given = float(b.inputs["Metallic"].default_value) if b else 0
     metal = 1.0 if grey or gold or (given > 0.5 and hi > 0.2) else 0.0
-    return principled(name, c, metal, 0.28 if metal else 0.42 if hi < 0.2 else 0.5)
+    if gold:
+        return surface(name, linear("#ecc878"), 1.0, 0.22, 0.05)
+    if metal:                                       # tinned legs and end caps
+        return surface(name, linear("#cfd2d6"), 1.0, 0.26, 0.07, dents=0.15, dent_scale=20)
+    if hi < 0.05:                                   # black epoxy, slightly matt and grainy
+        return surface(name, (0.012, 0.012, 0.013, 1), 0.0, 0.5, 0.08, dents=0.35, dent_scale=90)
+    return surface(name, c, 0.0, 0.42, 0.08, dents=0.12, dent_scale=60)
 
 
 def glare(scene):
@@ -714,6 +851,14 @@ def glare(scene):
 ROLES = re.compile(r"_(copper|pad|via|silkscreen|soldermask|PCB)(\.\d+)?$")
 
 
+def sink(o, depth):
+    """Moves the origin of a see-through sheet far down, not the sheet. Blender paints see-through things in the order
+    of their origins, so the sheet comes first and never covers the field above it."""
+    m = o.matrix_world.copy()
+    o.data.transform(Matrix.Translation(m.to_3x3().inverted() @ Vector((0, 0, depth))))
+    o.matrix_world = Matrix.Translation((0, 0, -depth)) @ m
+
+
 def load_board(info, data):
     """[(object, role)] outside any scene. Coordinates in mm, as in BoardWave."""
     out = []
@@ -736,7 +881,10 @@ def load_board(info, data):
             m[2][3] += info["glb_z"]
             o.matrix_world = m
             role = ROLES.search(o.data.name) or ROLES.search(o.name)
-            out.append((o, role[1] if role else "part"))
+            role = role[1] if role else "part"
+            if role in ("soldermask", "PCB"):
+                sink(o, 2000 if role == "PCB" else 1000)
+            out.append((o, role))
         rest = [o for o in new if o.type != "MESH"]
         for o in new:
             for c in list(o.users_collection):
@@ -745,12 +893,15 @@ def load_board(info, data):
             bpy.data.objects.remove(o)
     shades = {}
     for k, q in enumerate(info["meshes"]):
-        me = mesh(q["name"], data[f"v{k}"], data[f"f{k}"])
+        me = mesh(q["name"], data[f"v{k}"], data[f"f{k}"], smooth=q["role"] == "solder")
         key = (q["color"], q["metal"])
         if key not in shades:
             shades[key] = principled(f"Colour {q['color']}", linear(q["color"]), q["metal"], 0.3 if q["metal"] else 0.45)
         me.materials.append(shades[key])
-        out.append((bpy.data.objects.new(q["name"], me), q["role"]))
+        o = bpy.data.objects.new(q["name"], me)
+        if q["role"] == "board":
+            sink(o, 1000)
+        out.append((o, q["role"]))
     return out
 
 
@@ -814,6 +965,8 @@ def render(opt):
     for kind in ("still", "video"):
         for style, path in opt[kind]:
             s = bpy.data.scenes[style]
+            for w in bpy.context.window_manager.windows:
+                w.scene = s                         # Blender only moves the time of the scene it shows
             s.render.resolution_x, s.render.resolution_y = size
             s.render.filepath = os.path.abspath(path)
             im = s.render.image_settings
