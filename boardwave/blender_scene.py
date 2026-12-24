@@ -258,7 +258,10 @@ def mesh(name, verts, faces, uv=None, smooth=False):
 
 # ---- one look --------------------------------------------------------------
 
-BLUE = [(0.0, (0.0, 0.004, 0.02, 1)), (0.25, (0.0, 0.05, 0.35, 1)), (0.55, (0.0, 0.35, 1.0, 1)), (0.8, (0.15, 0.8, 1.0, 1)), (1.0, (0.85, 1.0, 1.0, 1))]
+# Futuristic colours. Blue is always the low end, orange the high end.
+COLD = [(0.0, (0.012, 0.014, 0.03, 1)), (0.3, (0.0, 0.035, 0.35, 1)), (0.65, (0.0, 0.14, 1.0, 1)), (1.0, (0.02, 0.5, 1.0, 1))]       # from zero down to the lowest value
+HOT = [(0.0, (0.012, 0.014, 0.03, 1)), (0.3, (0.33, 0.012, 0.02, 1)), (0.65, (1.0, 0.05, 0.015, 1)), (1.0, (1.0, 0.33, 0.02, 1))]     # from zero up to the highest value
+CLIMB = [(0.0, (0.0, 0.12, 0.85, 1)), (0.25, (0.05, 0.05, 0.8, 1)), (0.5, (0.33, 0.03, 0.5, 1)), (0.75, (1.0, 0.04, 0.09, 1)), (1.0, (1.0, 0.36, 0.02, 1))]      # values without a zero in between
 
 
 class Look:
@@ -361,12 +364,12 @@ class Look:
                          "solder": surface("Solder", linear("#d5d8dc"), 1.0, 0.17, 0.06, dents=0.35, dent_scale=20),
                          "board": principled("Board", mask, rough=0.3, alpha=0.9 * thin, coat=0.35)}
         else:
-            dim = (0.0, 0.16, 0.55, 1)
+            dim = (0.03, 0.1, 0.17, 1)                 # greyish, so the blue of a low value stands out
             self.mats = {"PCB": principled("Dark board", (0.002, 0.004, 0.012, 1), rough=0.25, alpha=0.5 if inside else 1.0),
                          "soldermask": principled("Dark mask", (0.001, 0.003, 0.012, 1), rough=0.35, alpha=0.55 * thin),
                          "copper": principled("Glowing copper", (0.0, 0.02, 0.06, 1), 0.5, 0.4, glow=dim, strength=0.55),
-                         "via": principled("Glowing via", (0.0, 0.03, 0.08, 1), 0.5, 0.4, glow=(0.0, 0.35, 0.8, 1), strength=0.9),
-                         "pad": principled("Glowing pad", (0.0, 0.03, 0.08, 1), 0.5, 0.4, glow=(0.0, 0.35, 0.8, 1), strength=0.8),
+                         "via": principled("Glowing via", (0.0, 0.03, 0.08, 1), 0.5, 0.4, glow=(0.07, 0.24, 0.36, 1), strength=0.9),
+                         "pad": principled("Glowing pad", (0.0, 0.03, 0.08, 1), 0.5, 0.4, glow=(0.07, 0.24, 0.36, 1), strength=0.8),
                          "silkscreen": principled("Dim silkscreen", (0.01, 0.02, 0.05, 1), glow=(0.05, 0.25, 0.6, 1), strength=0.25)}
             self.mats["board"], self.mats["solder"] = self.mats["PCB"], self.mats["pad"]
             self.edge = glow_edge("Part", (0.004, 0.008, 0.02, 1), (0.05, 0.45, 1.0, 1), 1.6)
@@ -424,12 +427,19 @@ class Look:
                 stops = [(i / 8, srgb(c)) for i, c in enumerate(((.45, .8, 1), (.2, .6, 1), (.08, .45, 1), (.05, .35, .9), (.4, .4, .45), (.95, .25, .08), (1, .3, .08), (1, .45, .15), (1, .8, .45)))]
             colour, power = n.ramp(level, stops), n.math("MULTIPLY_ADD", much, 1.2, 0.9)
         else:
-            colour, power = n.ramp(much, BLUE), n.math("MULTIPLY_ADD", n.math("POWER", much, 1.5), 1.2 if self.f["kind"] == "poster" else 7.0, 0.5)
+            zero = self.f["zero"]
+            if zero is None:
+                stops = CLIMB
+            else:                                   # both sides are equally bright at their ends, and zero is dark
+                stops = [(zero * (1 - p), c) for p, c in COLD[:0:-1]] + [(zero + (1 - zero) * p, c) for p, c in HOT]
+                side = n.math("SUBTRACT", level, zero)
+                much = n.math("MAXIMUM", n.math("DIVIDE", side, 1 - zero), n.math("DIVIDE", side, -zero), clamp=True)
+            colour, power = n.ramp(level, stops), n.math("MULTIPLY_ADD", n.math("POWER", much, 1.5), 0.6 if self.f["kind"] == "poster" else 1.5, 0.9)
         e = n.new("ShaderNodeEmission")
         n.link(colour, e.inputs[0]); n.link(power, e.inputs[1])
         if solid and alpha is None:
             return output(n, e.outputs[0])
-        seen = n.math("MULTIPLY", much, 1.7, clamp=True) if signed else n.math("MULTIPLY_ADD", much, 1.3, 0.25 if self.real else 0.05, clamp=True)
+        seen = n.math("MULTIPLY", much, 1.7, clamp=True) if signed else n.math("MULTIPLY_ADD", much, 1.3, 0.25, clamp=True)
         if solid:
             seen = alpha
         elif alpha is not None:
@@ -727,9 +737,11 @@ class Look:
         self.field_shader(m, n, v, None, solid=True, fade=False)
         self.flat("Scale", [(x, y, -1), (x + w, y, -1), (x + w, y + h, -1), (x, y + h, -1)], [(0, 1, 2, 3)], m, [(0, 0), (1, 0), (1, 1), (0, 1)])
         digits = 3 if f["lo"] <= 0 or f["hi"] / f["lo"] > 1.05 else 6
-        name = lambda v: "0" if abs(v) < 0.005 * abs(f["hi"]) else f"{v:.{digits}g}" if 0.01 <= abs(v) < 1e4 else f"{v:.1e}"
+        name = lambda v: "0" if abs(v) <= 0.005 * abs(f["hi"]) else f"{v:.{digits}g}" if 0.01 <= abs(v) < 1e4 else f"{v:.1e}"
         self.text(f"{name(f['hi'])} {f['unit']}", 0.009, soft, self.cam, (x + 0.011, y + h - 0.007, -1))
         self.text(name(f["lo"]), 0.009, soft, self.cam, (x + 0.011, y, -1))
+        half = 0.5 if f["zero"] is None else f["zero"]
+        self.text("0" if f["zero"] is not None else name(f["mid"]), 0.009, soft, self.cam, (x + 0.011, y + half * h - 0.0035, -1))
 
     def plot(self, p, ink, soft):
         """The curve draws itself in step with the picture on the board."""

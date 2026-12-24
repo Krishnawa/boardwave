@@ -373,6 +373,8 @@ Run a tool, choose what to look at under **Show**, then press **Export to Blende
 
 You get two looks as two scenes in one `.blend` file: **Realistic**, with glossy solder mask, copper under it, solder joints, KiCad's own 3D parts and studio lighting, and **Futuristic**, a dark board with a glowing field.
 
+In the Futuristic look, blue is the lowest value and orange is the highest. When a result has a negative and a positive side, zero is dark between them. Other results change from blue through violet and red to orange. The scale at the left shows the lowest, middle and highest value.
+
 ![The reflection on SLOT_NET in both looks](images/blender.png)
 
 - Open the `.blend` file and press the space bar. Change the scene at the top right of Blender.

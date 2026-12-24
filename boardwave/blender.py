@@ -204,6 +204,12 @@ def _atlas(level, mask=None):
     return out, cols, rows
 
 
+def _zero(norm):
+    """Where 0 lies on the colour scale (0..1), when there is a real negative and a real positive side."""
+    lo, hi = float(norm.vmin), float(norm.vmax)
+    return float(norm(0.0)) if lo < 0 < hi and min(-lo, hi) > 0.1 * max(-lo, hi) else None
+
+
 def field_data(m, top):
     """(arrays, description) of one map for the script. Values become 0..1 with the same scale as in the app."""
     norm = norm_of(m)
@@ -211,7 +217,8 @@ def field_data(m, top):
     ramp = [[round(float(q), 4) for q in cmap_of(cmap)(v)[:3]] for v in np.linspace(0, 1, 17)]
     n = frame_count(m)
     info = {"title": m.title, "unit": m.unit, "frames": n, "labels": [frame_label(m, k) for k in range(n)], "ramp": ramp,
-            "lo": float(norm.vmin), "hi": float(norm.vmax), "signed": isinstance(m, FieldMovie)}
+            "lo": float(norm.vmin), "hi": float(norm.vmax), "signed": isinstance(m, FieldMovie),
+            "mid": float(norm.inverse(0.5)), "zero": _zero(norm)}
     scale = lambda v: np.clip(np.nan_to_num(np.ma.filled(norm(np.ma.masked_invalid(np.ravel(v))), 0.0).reshape(np.shape(v)).astype(float)), 0, 1).astype(np.float32)
     if isinstance(m, (LineMap, PathMap)):
         if isinstance(m, LineMap):

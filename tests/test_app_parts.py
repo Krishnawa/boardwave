@@ -10,7 +10,7 @@ import shapely
 from boardwave import blender, live, pick, power, scene, signal, thermal
 from boardwave.board import load_board
 from boardwave.cli import open_requests
-from boardwave.result import frame_count
+from boardwave.result import LineMap, frame_count
 
 DEMO = Path(__file__).parents[1] / "examples/demo_board.kicad_pcb"
 
@@ -84,6 +84,14 @@ def test_blender_export_holds_the_result(board, tmp_path, monkeypatch, make):
     title, (plot, x) = next(iter(res.data["cursor"].items())) if "cursor" in res.data else (None, (0, []))
     if title == m.title:
         assert len(x) == frame_count(m) and plot < len(res.plots)
+
+
+def test_colour_scale_knows_where_zero_is():
+    line = lambda **kw: LineMap("t", "V", np.array([[[0, 0], [1, 0]], [[1, 0], [2, 0]]], float), np.zeros(2), np.array([0.0, 1.0]), np.ones(2), **kw)
+    f = blender.field_data(line(vmin=-1, vmax=3), 1.6)[1]
+    assert f["zero"] == pytest.approx(0.25) and f["mid"] == pytest.approx(1)
+    assert blender.field_data(line(vmin=0, vmax=3), 1.6)[1]["zero"] is None
+    assert blender.field_data(line(vmin=-80, vmax=0), 1.6)[1]["zero"] is None
 
 
 def test_solder_joints_sit_on_their_pads(board):
