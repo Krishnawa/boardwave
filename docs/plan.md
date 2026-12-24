@@ -28,6 +28,7 @@ One Linux desktop app reads the KiCad board directly and chooses between two kin
 | KiCad | Source of the board. The app reads `.kicad_pcb` itself, and a toolbar button in KiCad saves the board and opens it in the app. |
 | openEMS | Full wave solver: moving waves, E-field, H-field, S-parameters, near field, far field, antennas. |
 | Built-in fast solvers | Impedance, delay, crosstalk, TDR, DC drop, current density, capacitors, ground bounce. |
+| KiSI | Separate checker for the whole board: impedance of every track, differential pairs, power tree, supply impedance at a chip. |
 | Blender | Optional. Receives a 3D model of the board and fields for presentation images and films. |
 | FreeCAD | Optional. Receives the board as STEP for enclosure and mechanical work. |
 
@@ -53,9 +54,10 @@ Blender and FreeCAD are export targets, not part of the solving. The app has its
 ## Phases
 
 1. **Version 0.1, Linux:** all features above, KiCad toolbar button, export to Blender and FreeCAD, user manual.
-2. **Version 0.2, accuracy on your boards:** compare against a board you have measured, IBIS driver models, coupling between layers, differential pairs.
-3. **Version 0.3, EMC depth:** cable and enclosure radiation, connector models, plane edge radiation, automatic report.
-4. **Windows:** the app itself is portable Python and Qt. The work is packaging openEMS and an installer.
+2. **Version 0.2, accuracy on your boards:** compare against a board you have measured, IBIS driver models, coupling between layers.
+3. **Version 0.3, whole board:** missing data, impedance of every track, differential pairs, power tree, voltage drop on all supplies, supply impedance at a chip. Done with KiSI.
+4. **Later, EMC depth:** cable and enclosure radiation, connector models, plane edge radiation, automatic report.
+5. **Windows:** the app itself is portable Python and Qt. The work is packaging openEMS and an installer.
 
 ## Limits to know about
 

@@ -182,6 +182,7 @@ class Board:
     notes: list = field(default_factory=list)
     finish: dict = field(default_factory=dict)   # {"mask": colour, "silk": colour, "pads": finish}, as named in KiCad
     file: str = ""          # where the board was read from, when that is a copy made by the KiCad button
+    stackup_edited: bool = False    # changed in the Stackup window, so it differs from the file
 
     # ---- lookups -------------------------------------------------------
     @cached_property

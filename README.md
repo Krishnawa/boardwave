@@ -6,7 +6,7 @@ Signal, power and field simulation for KiCad boards, in 3D and 2D, on Linux. It 
 
 ![A wave moving along two coupled tracks, simulated with openEMS](docs/images/wave.gif)
 
-It covers trace impedance (live, while you change the size), delay, TDR, reflections, crosstalk, DC drop and current density, supply impedance and capacitors, filters with common mode chokes, ground bounce, heat, near field and emissions, live full-wave runs, and antenna design.
+It checks the whole board for impedance, differential pairs, power tree, voltage drop and missing data. For single nets it covers trace impedance (live, while you change the size), delay, TDR, reflections, crosstalk, DC drop and current density, supply impedance and capacitors, filters with common mode chokes, ground bounce, heat, near field and emissions, live full-wave runs, and antenna design.
 
 Every result can be exported to Blender as an animation, in a realistic and a futuristic look.
 
@@ -39,4 +39,4 @@ Results have been checked against known formulas and openEMS, not against lab me
 | `tests/` | Checks against known formulas: `python -m pytest tests` |
 | `tools/` | Scripts that retake the manual's screenshots and rebuild the PDF |
 
-Licence: GPL-3.0-or-later.
+Licence: GPL-3.0-or-later. The whole-board tools run [KiSI](https://github.com/riehlies/kisi), a separate program under GPL-3.0-only that `install.sh` downloads.

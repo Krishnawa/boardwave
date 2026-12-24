@@ -40,6 +40,7 @@ One of `BW_Current` and `BW_Voltage` is enough.
 | `BW_ESL` | Series inductance | nH | `0.5` |  |
 | `BW_RippleCurrent` | Ripple current | A | `0.8` |  |
 | `BW_VoltageRating` | Rated voltage | V | `25` |  |
+| `BW_Dielectric` | Ceramic type. X5R and X7R lose capacitance with voltage |  | `X7R` |  |
 
 ### Inductor (`BW_Type` = `L`)
 
@@ -114,6 +115,11 @@ The filter graph needs `BW_Lcm` with either `BW_Lleak` or `BW_K`, or an S-parame
 | `BW_Vin` | Input voltage | V | `5` | heat |
 | `BW_Vout` | Output voltage | V | `3.3` | heat |
 | `BW_Current` | Current through the part | A | `1.2` | heat |
+| `BW_InNet` | Net it takes power from, when BoardWave picks the wrong one |  | `VIN` |  |
+| `BW_OutNet` | Net it feeds, when BoardWave picks the wrong one |  | `+3V3` |  |
+| `BW_MaxCurrent` | Highest output current it is made for | A | `1` |  |
+| `BW_OutR` | Output resistance, for the supply impedance | mΩ | `5` |  |
+| `BW_OutL` | Output inductance, for the supply impedance | nH | `20` |  |
 
 ### Switching regulator (`BW_Type` = `DCDC`)
 
@@ -122,6 +128,11 @@ The filter graph needs `BW_Lcm` with either `BW_Lleak` or `BW_K`, or an S-parame
 | `BW_Vout` | Output voltage | V | `3.3` | heat |
 | `BW_Current` | Current through the part | A | `1.2` | heat |
 | `BW_Efficiency` | Efficiency | % | `90` | heat |
+| `BW_InNet` | Net it takes power from, when BoardWave picks the wrong one |  | `VIN` |  |
+| `BW_OutNet` | Net it feeds, when BoardWave picks the wrong one |  | `+3V3` |  |
+| `BW_MaxCurrent` | Highest output current it is made for | A | `1` |  |
+| `BW_OutR` | Output resistance, for the supply impedance | mΩ | `5` |  |
+| `BW_OutL` | Output inductance, for the supply impedance | nH | `20` |  |
 
 ### Processor or logic IC (`BW_Type` = `IC`)
 
@@ -129,6 +140,7 @@ The filter graph needs `BW_Lcm` with either `BW_Lleak` or `BW_K`, or an S-parame
 |---|---|---|---|---|
 | `BW_Vdd` | Supply voltage | V | `3.3` | heat |
 | `BW_Current` | Current through the part | A | `1.2` | heat |
+| `BW_RailCurrents` | Current from each supply, for a chip with several | A | `+3V3=0.5 +1V8=0.2` |  |
 | `BW_RiseTime` | Output rise time | ns | `1` |  |
 | `BW_DriverZ` | Output impedance | Ω | `25` |  |
 
@@ -150,6 +162,7 @@ The filter graph needs `BW_Lcm` with either `BW_Lleak` or `BW_K`, or an S-parame
 
 | Field | Meaning | Unit | Example | Needed for |
 |---|---|---|---|---|
+| `BW_Supply` | Supply that enters the board here, and its voltage | V | `VIN=12` | power tree |
 | `BW_Current` | Current through the part | A | `1.2` | heat |
 | `BW_ContactR` | Contact resistance | mΩ | `20` | heat |
 
@@ -178,6 +191,7 @@ The filter graph needs `BW_Lcm` with either `BW_Lleak` or `BW_K`, or an S-parame
 
 | Field | Meaning | Unit | Example | Needed for |
 |---|---|---|---|---|
+| `BW_Supply` | Supply the battery feeds, and its voltage | V | `VBAT=3.7` | power tree |
 | `BW_Current` | Current through the part | A | `1.2` | heat |
 | `BW_ESR` | Internal resistance | Ω | `0.1` | heat |
 

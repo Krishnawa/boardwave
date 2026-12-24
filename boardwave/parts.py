@@ -19,7 +19,7 @@ class PartField:
     label: str
     unit: str = ""
     example: str = ""
-    need: str = ""          # "heat" or "filter": the result that cannot be worked out without it
+    need: str = ""          # "heat", "filter" or "power": the result that cannot be worked out without it
 
 
 def _f(name, label, unit="", example="", need=""):
@@ -35,12 +35,18 @@ COMMON = [
     _f("TjMax", "Highest allowed junction temperature", "°C", "150"),
 ]
 _I = lambda need="heat": _f("Current", "Current through the part", "A", "1.2", need)
+_REG = [_f("InNet", "Net it takes power from, when BoardWave picks the wrong one", "", "VIN"),
+        _f("OutNet", "Net it feeds, when BoardWave picks the wrong one", "", "+3V3"),
+        _f("MaxCurrent", "Highest output current it is made for", "A", "1"),
+        _f("OutR", "Output resistance, for the supply impedance", "mΩ", "5"),
+        _f("OutL", "Output inductance, for the supply impedance", "nH", "20")]
 
 TYPES = {
     "R": ("Resistor", [_I(), _f("Voltage", "Voltage across it, instead of the current", "V", "5", "heat"),
                        _f("PowerRating", "Rated power", "W", "0.1")]),
     "C": ("Capacitor", [_f("ESR", "Series resistance", "Ω", "0.01"), _f("ESL", "Series inductance", "nH", "0.5"),
-                        _f("RippleCurrent", "Ripple current", "A", "0.8"), _f("VoltageRating", "Rated voltage", "V", "25")]),
+                        _f("RippleCurrent", "Ripple current", "A", "0.8"), _f("VoltageRating", "Rated voltage", "V", "25"),
+                        _f("Dielectric", "Ceramic type. X5R and X7R lose capacitance with voltage", "", "X7R")]),
     "L": ("Inductor", [_I(), _f("DCR", "Winding resistance", "Ω", "0.05", "heat"),
                        _f("SatCurrent", "Saturation current", "A", "3"), _f("Cpar", "Stray capacitance", "pF", "5")]),
     "FB": ("Ferrite bead", [_I(), _f("DCR", "Winding resistance", "Ω", "0.1", "heat"),
@@ -59,18 +65,19 @@ TYPES = {
     "MOSFET": ("MOSFET", [_I(), _f("RdsOn", "On-resistance", "mΩ", "28", "heat"), _f("Duty", "Share of the time it is on", "0 to 1", "0.5"),
                           _f("Vds", "Voltage it switches", "V", "12"), _f("FreqSw", "Switching frequency", "kHz", "100"),
                           _f("RiseTime", "Turn-on time", "ns", "20"), _f("FallTime", "Turn-off time", "ns", "15")]),
-    "LDO": ("Linear regulator", [_f("Vin", "Input voltage", "V", "5", "heat"), _f("Vout", "Output voltage", "V", "3.3", "heat"), _I()]),
+    "LDO": ("Linear regulator", [_f("Vin", "Input voltage", "V", "5", "heat"), _f("Vout", "Output voltage", "V", "3.3", "heat"), _I(), *_REG]),
     "DCDC": ("Switching regulator", [_f("Vout", "Output voltage", "V", "3.3", "heat"), _I(),
-                                     _f("Efficiency", "Efficiency", "%", "90", "heat")]),
+                                     _f("Efficiency", "Efficiency", "%", "90", "heat"), *_REG]),
     "IC": ("Processor or logic IC", [_f("Vdd", "Supply voltage", "V", "3.3", "heat"), _I(),
+                                     _f("RailCurrents", "Current from each supply, for a chip with several", "A", "+3V3=0.5 +1V8=0.2"),
                                      _f("RiseTime", "Output rise time", "ns", "1"), _f("DriverZ", "Output impedance", "Ω", "25")]),
     "OPTO": ("Optocoupler", [_I(), _f("Vf", "Forward voltage of the LED", "V", "1.2", "heat")]),
     "XTAL": ("Crystal or oscillator", [_f("Freq", "Frequency", "MHz", "25"), _f("RiseTime", "Output rise time", "ns", "2")]),
-    "CONN": ("Connector", [_I(), _f("ContactR", "Contact resistance", "mΩ", "20", "heat")]),
+    "CONN": ("Connector", [_f("Supply", "Supply that enters the board here, and its voltage", "V", "VIN=12", "power"), _I(), _f("ContactR", "Contact resistance", "mΩ", "20", "heat")]),
     "FUSE": ("Fuse", [_I(), _f("ContactR", "Cold resistance", "mΩ", "50", "heat")]),
     "SW": ("Switch or relay contact", [_I(), _f("ContactR", "Contact resistance", "mΩ", "50", "heat")]),
     "XFMR": ("Transformer", [_I(), _f("DCR", "Winding resistance", "Ω", "0.2", "heat")]),
-    "BAT": ("Battery", [_I(), _f("ESR", "Internal resistance", "Ω", "0.1", "heat")]),
+    "BAT": ("Battery", [_f("Supply", "Supply the battery feeds, and its voltage", "V", "VBAT=3.7", "power"), _I(), _f("ESR", "Internal resistance", "Ω", "0.1", "heat")]),
     "NONE": ("Mechanical or no heat", []),
 }
 TYPE_NAMES = {k: v[0] for k, v in TYPES.items()}
@@ -391,7 +398,7 @@ This page is made from `boardwave/parts.py`. Change the names there, then run `p
 """
     rows = [f"| `{f.name}` | {f.label} | {f.unit} | `{f.example}` |" for f in COMMON]
     out = head + "\n".join(rows) + "\n\n## Fields by type\n"
-    use = {"heat": "heat", "filter": "filter graph", "": ""}
+    use = {"heat": "heat", "filter": "filter graph", "power": "power tree", "": ""}
     for k, (name, fs) in TYPES.items():
         if not fs:
             continue

@@ -1,11 +1,17 @@
 # BoardWave user manual
 
-BoardWave 0.2.0 for Linux. It opens a KiCad board and shows how signals, power and fields behave on it, in 3D and 2D. All screenshots come from the program itself, running the demo board in `examples/` unless the text says otherwise.
+BoardWave 0.3.0 for Linux. It opens a KiCad board and shows how signals, power and fields behave on it, in 3D and 2D. All screenshots come from the program itself, running the demo board in `examples/` unless the text says otherwise.
 
 ## 1. What it does
 
 | You want to see | Open this analysis | Solver | Typical time |
 |---|---|---|---|
+| What is still missing before you can trust a result | Missing data | KiSI | a few s |
+| Every signal track against its target impedance | Impedance of every track | KiSI | seconds, 2 to 6 minutes on a dense board |
+| Impedance, length, skew and loss of differential pairs | Differential pairs | KiSI | seconds to a few minutes |
+| Who feeds whom, and where power is lost | Power tree | KiSI | a few s |
+| Voltage at every chip, through all supplies | Voltage drop on all supplies | KiSI and fast | seconds |
+| Which capacitors help one chip | Supply impedance at a chip | KiSI | seconds |
 | Trace impedance over frequency, microstrip electric field | Trace impedance | Fast | 1 s |
 | A real trace's impedance, live while you change its size | Live trace impedance | Fast | under 1 s |
 | Wave propagation and delay | Wave propagation and delay | Fast | 1 s |
@@ -22,19 +28,19 @@ BoardWave 0.2.0 for Linux. It opens a KiCad board and shows how signals, power a
 | Real-time wave, S-parameters, E-field, H-field | Full wave (openEMS) | openEMS | 10 s to several minutes |
 | Antenna size, match, gain and pattern | Antenna design (openEMS) | openEMS | 1 to 4 minutes |
 
-The **fast** solvers use formulas and field solves on the board's cross-section and copper. Use them first, on every net. **openEMS** solves Maxwell's equations on the real geometry. Use it to confirm the few nets that matter.
+The **fast** solvers use formulas and field solves on the board's cross-section and copper. Use them first, on every net. **openEMS** solves Maxwell's equations on the real geometry. Use it to confirm the few nets that matter. **KiSI** is a separate open-source checker that goes through the whole board at once.
 
 ## 2. Install
 
 You need Ubuntu 24.04, or a similar Debian-based system, about 3 GB of free disk space and an internet connection.
 
 ```
-tar xf boardwave-0.2.0.tar.gz
-cd boardwave-0.2.0
+tar xf boardwave-0.3.0.tar.gz
+cd boardwave-0.3.0
 ./install.sh
 ```
 
-The script asks for your password once, to install system packages. It then builds openEMS, which takes 5 to 15 minutes. Everything else goes into your home folder. Start the program with `boardwave`, or from the applications menu.
+The script asks for your password once, to install system packages. It then builds openEMS, which takes 5 to 15 minutes, and downloads KiSI at a fixed version. If your computer has no Node.js 18 or newer, which KiSI needs, a copy only for BoardWave is added. Everything else goes into your home folder. Start the program with `boardwave`, or from the applications menu.
 
 To update an installed copy, get the new version and run `./install.sh` again. openEMS is already built, so this takes about a minute and asks for no password.
 
@@ -99,7 +105,64 @@ Click **Stackup**. If KiCad's values don't match your board maker's sheet, chang
 
 ![The stackup window](images/stackup.png)
 
-## 5. Signals
+## 5. Whole board
+
+These six tools check the complete board in one go. Use them first to find the nets and supplies that need a closer look, then open those in the other tools.
+
+### Missing data
+
+Start here. The list shows what the board file doesn't say, how much it matters, where to find it and where to enter it. **First** means a tool can't run without it. **Better** and **Detail** improve the numbers.
+
+![The list of missing data](images/missing.png)
+
+### Impedance of every track
+
+Every signal track is coloured by its distance from the target. White is on target, red is too high and blue is too low. The worst nets are at the top of the table.
+
+![Tracks coloured by their distance from 50 Ω](images/allimpedance.png)
+
+- **Target, single tracks** and **Target, pairs** apply to all nets. **Targets of your own** wins over both, for example `CLK=60, ETH_*=100`.
+- A net class in KiCad with the impedance in its name, for example `90Z_Diff`, keeps its own target.
+- Slow signals, such as buttons and LEDs, don't need a controlled impedance. Ignore their colour.
+- Only the path between a net's two end pads is coloured, not side branches.
+
+### Differential pairs
+
+Pairs are found by their names: `_P` and `_N`, `+` and `-`, `DP` and `DN`. The table has impedance, length difference, skew, how much of the length runs coupled, and loss. The text says where most of the length difference is made.
+
+![A pair with a detour in one line](images/pairs.png)
+
+The picture shows a small test board whose lower line takes a 2 mm detour. The impedance jumps there, and the detour causes the 11.7 ps of skew. Take the allowed skew from your interface's standard.
+
+### Power tree
+
+Type where power comes in, for example `J1.1=5`, and what each chip draws, for example `U2=1, U3=0.1`. BoardWave follows regulators, coils, beads, fuses and small resistors from there.
+
+![Power from the input to each chip](images/tree.png)
+
+- Values from **Part data** are used on their own: output voltage, efficiency, input and output net, and current limit. A regulator above its limit gives a warning.
+- Chips on a supply that nothing feeds are left out, and a note says which. Type a pad on that supply and its voltage to include them.
+- Diodes and transistors are not followed. Type the pad behind them as another input.
+
+### Voltage drop on all supplies
+
+Solves every supply in the tree, one after the other, so the drop in front of a bead counts for the chips behind it.
+
+![Voltage drop on all supplies](images/rails.png)
+
+- The table shows the voltage that arrives at each chip and the way it took.
+- **Busiest vias** under **Show** compares each via's current with an estimated limit.
+- The rise of the ground is shown separately and comes on top.
+
+### Supply impedance at a chip
+
+Shows the supply as one chip sees it, with the inductance from each capacitor to its pins. The text names the frequencies above the target and the capacitors that would help.
+
+![Inductance from each capacitor to the chip](images/chip.png)
+
+**Supply impedance and capacitors** in the Power group answers a different question: how the whole plane behaves. It needs copper planes. This tool works with tracks too. The curve shows the frequencies that KiSI reports, so its corners are not sharp in reality.
+
+## 6. Signals
 
 ### Trace impedance
 
@@ -167,7 +230,7 @@ Bright tracks receive the most noise from the tracks beside them. The table list
 - To reduce it, widen the gap, move the plane closer, shorten the parallel run, or slow the edge.
 - The map colours show coupling strength at each place. The table shows the noise in millivolts, which also depends on length and rise time.
 
-## 6. Power
+## 7. Power
 
 ### DC drop and current density
 
@@ -234,7 +297,7 @@ BoardWave works out the heat of each part from its data, spreads it through the 
 - Parts with missing data are left out and named. Fill them in under **Part data**, or type watts under **Heat by hand**, for example `U1=0.6`.
 - The board is taken as flat in open air. A closed case is hotter. Heatsinks are not included.
 
-## 7. Fields
+## 8. Fields
 
 ### Near field and emissions
 
@@ -292,7 +355,7 @@ The patch loses more than half its power in the FR-4. A low-loss material fixes 
 
 **Save footprint** writes a `.kicad_mod` file for your KiCad library. A case, a battery or a hand nearby shifts the frequency, so leave room for a matching network on the first board.
 
-## 8. Saving and exporting
+## 9. Saving and exporting
 
 | Button | What you get |
 |---|---|
@@ -325,7 +388,7 @@ blender --python /full/path/to/open_in_blender.py
 
 Parts without a 3D model in KiCad get a simple body. Without KiCad on the computer, all parts do.
 
-## 9. Worked example: a real watch board
+## 10. Worked example: a real watch board
 
 This is BEEWATCH MK2, a four-layer board with an ESP32 and a GNSS receiver.
 
@@ -349,7 +412,7 @@ The net is only 5 mm long, which softens the effect. A full-wave run gives S11 o
 
 The GNSS serial lines `RXD` and `TXD` run side by side for 24.6 mm with a 0.15 mm gap. With 0.5 ns edges the noise is about 590 mV, or 18 % of the swing. That is below what a 3.3 V input normally reacts to, and slower edges reduce it. If you revise the board, a wider gap costs nothing.
 
-## 10. Command line
+## 11. Command line
 
 Every analysis also runs without the window, which is useful for scripts:
 
@@ -361,7 +424,7 @@ boardwave board.kicad_pcb --run dc --set net=+3V3 loads="U2.8=1, U2.7=1" --out r
 
 `--list` shows each analysis and its inputs. Inputs you leave out get the same defaults as in the window.
 
-## 11. How accurate is it?
+## 12. How accurate is it?
 
 BoardWave has been compared with known formulas and with openEMS. It has **not** been compared with lab measurements.
 
@@ -376,26 +439,29 @@ BoardWave has been compared with known formulas and with openEMS. It has **not**
 | Delay of RF_50R | openEMS, 325 ps | 324 ps |
 | Loss of RF_50R at 3 GHz | openEMS, −0.68 dB | −0.65 dB |
 | Far-end crosstalk at 1, 3 and 5 GHz | openEMS, −24.8, −16.7, −11.3 dB | −23.5, −15.9, −11.9 dB |
+| Impedance of the demo board's tracks, BoardWave | KiSI, 49.1, 64.7 and 73.2 Ω | 47.7, 63.0 and 70.3 Ω |
+| Voltage drop on the demo board's two supplies, BoardWave | KiSI, 2.6 and 1.58 mV | 2.6 and 1.5 mV |
 | Near-end crosstalk, peak | openEMS, −18.3 dB | −16.3 dB |
 
 Loss agrees best at 3 GHz. At 1 GHz openEMS gives −0.59 dB against −0.26 dB, because the openEMS model fixes the dielectric loss at one frequency. Trust the fast solver for loss at low frequency.
 
 Real boards usually vary more than these differences. Board makers normally hold impedance to ±10 %.
 
-## 12. Limits
+## 13. Limits
 
 - **Heat:** still air or a fan is a single cooling figure over the whole board. Good for finding hot spots, not for a final temperature. It has been compared with hand calculations only.
 - **Crosstalk map:** side-by-side tracks on one layer only. Use a full-wave run for coupling between layers. Tracks with no plane beneath get a rough estimate, and a warning says so.
 - **Full wave:** copper has no thickness in the model, and solder mask is left out.
 - **Vias:** the fast solvers use a simple model, so check nets above about 5 GHz with openEMS.
 - **Ground bounce:** a lumped circuit model that depends on the package inductance you enter.
-- **Differential pairs:** there is no differential impedance tool yet. The crosstalk and full-wave tools accept both nets.
+- **Whole board tools:** two pads must be joined by tracks for a net to be measured. Nets that pass through a resistor or connector are measured up to it.
+- **Power tree:** diodes and transistors are not followed. Type the pad behind them as an input.
 - **Boards without nets:** some converted boards contain copper but no net names. They open, but nets can't be analysed.
 - **KiCad versions:** the reader handles file formats from KiCad 6 to 10. The button was tested with KiCad 7's Python and inside the KiCad 10 Flatpak's Python, not by clicking it in KiCad. KiCad plans to replace this plugin type in version 11.
 - **FreeCAD:** the STEP file was not opened in FreeCAD itself during testing.
 - **Not a certified tool.** Don't use it as the only check for safety or for regulatory approval.
 
-## 13. Troubleshooting
+## 14. Troubleshooting
 
 | Problem | What to do |
 |---|---|
@@ -406,9 +472,13 @@ Real boards usually vary more than these differences. Board makers normally hold
 | A full-wave run is very slow | Lower the highest frequency, or the board area around the net |
 | The button in Flatpak KiCad does nothing | Run `systemctl --user status boardwave-kicad.path`. If it isn't active, run `./install.sh` again. |
 | The KiCad button is missing | Start KiCad once, run `./install.sh` again, then restart KiCad |
+| "KiSI is not installed" | Run `./install.sh` again with an internet connection. The other tools work without it. |
+| Opening a dense board takes long | The 3D copper is built once, up to a minute on a board with thousands of vias. Later views are quick. |
 | openEMS doesn't build | Read `~/.local/share/boardwave/build.log`. The last lines show what failed, often a missing package. |
 | The 3D view is black | Update your graphics driver, or start with `LIBGL_ALWAYS_SOFTWARE=1 boardwave` |
 
-## 14. Licence
+## 15. Licence
 
 BoardWave is free software under the GPL, version 3 or later. It uses openEMS, CSXCAD, PyVista, Matplotlib, Qt for Python, NumPy, SciPy and Shapely.
+
+The Whole board tools run [KiSI](https://github.com/riehlies/kisi) 0.3.4, a separate program under GPL-3.0-only. BoardWave starts it and reads its answers. The installer puts it, with its licence and the address of its source code, in `~/.local/share/boardwave/kisi`.

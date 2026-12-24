@@ -42,6 +42,14 @@ def slab(geom, z0, z1):
 def board_meshes(board, layers=None):
     """[(name, mesh, colour, opacity)]"""
     layers = [c.name for c in board.copper] if layers is None else layers
+    key = (*layers, *((c.z0, c.z1) for c in board.copper))      # building takes half a minute on a dense board
+    built = board.__dict__.setdefault("_meshes", {})
+    if key not in built:
+        built[key] = _board_meshes(board, layers)
+    return list(built[key])
+
+
+def _board_meshes(board, layers):
     holes = [Point(v.x, v.y).buffer(v.drill / 2, 6) for v in board.vias]
     holes += [Point(p.x, p.y).buffer(p.drill / 2, 8) for p in board.pads if p.drill]
     drill = unary_union(holes) if holes else None

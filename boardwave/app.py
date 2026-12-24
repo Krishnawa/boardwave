@@ -211,6 +211,7 @@ class StackupDialog(W.QDialog):
                 o.thickness = v[0]
             else:
                 o.z1, o.er, o.tand = round(z, 6), v[1], v[2]
+        self.board.stackup_edited = True
         self.accept()
 
 
@@ -686,7 +687,9 @@ class Main(W.QMainWindow):
     def stop(self):
         import subprocess
         self.stopped = True
-        subprocess.run(["pkill", "-TERM", "-f", f"boardwave.fdtd {self.folder}"], check=False) if sys.platform != "win32" else None
+        self.folder.mkdir(parents=True, exist_ok=True)
+        (self.folder / "stop").touch()                      # for work made of many short runs
+        subprocess.run(["pkill", "-TERM", "-f", f"(boardwave.fdtd|kisi.mjs [a-z]+) {self.folder}"], check=False) if sys.platform != "win32" else None
         self.statusBar().showMessage("Stopping…")
 
     def _end(self):
@@ -714,6 +717,8 @@ class Main(W.QMainWindow):
     def _say(self, line):
         if "Timestep" in line or "BOARDWAVE" in line:
             self.statusBar().showMessage(line.replace("BOARDWAVE ", "openEMS: ").strip())
+        elif line.startswith("KISI "):
+            self.statusBar().showMessage(line[5:])
 
     def _live(self):
         """Shows the newest time step openEMS has written while it is still running."""

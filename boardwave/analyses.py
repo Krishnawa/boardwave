@@ -6,9 +6,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import antenna, emission, filters, fullwave, live, power, signal, thermal, tline
+from . import antenna, emission, filters, fullwave, integrity, live, power, powertree, signal, thermal, tline
 from .board import RAIL
 from .netpath import end_pads
+from .parts import detect
 
 
 @dataclass
@@ -120,7 +121,40 @@ def _ant(b, v, c):
     return antenna.tune(v["kind"], v["f0"] * 1e9, c.folder, c.say, rounds=3 if v["mode"] == "Simulate and tune" else 1, **kw)[1]
 
 
+FEED = [Field("inputs", "Power comes in at", "text", "", tip="PAD=VOLTS, for example J1.1=5. Replace each ? with the voltage"),
+        Field("loads", "Chip currents", "text", "", tip="CHIP=AMPS, for example U2=0.5, or U2.8=0.5 for one of its supplies. Adds to the currents in Part data. Replace each ?")]
+
+
 ALL = [
+    Analysis("missing", "Missing data", "Whole board", FEED,
+             lambda b, v, c: integrity.missing_data(b, c.folder, v["inputs"], v["loads"], c.say),
+             "What the board file doesn't say yet, how much it matters, where to find it and where to enter it. Start here."),
+    Analysis("allimpedance", "Impedance of every track", "Whole board",
+             [num("target", "Target, single tracks", 50, "Ω", "0 leaves them out"), num("pair", "Target, pairs", 90, "Ω", "Between the two lines. 90 for USB, 100 for Ethernet, HDMI and LVDS, 85 for PCIe. 0 leaves them out"),
+              Field("own", "Targets of your own", "text", "", tip="NET=OHMS, for example CLK=60, ETH_*=100. Wins over the two above"),
+              num("tol", "Tolerance", 10, "%"), num("shortest", "Leave out nets under", 5, "mm")],
+             lambda b, v, c: integrity.board_impedance(b, c.folder, v["target"], v["pair"], v["own"], v["tol"], v["shortest"], say=c.say),
+             "Colours every signal track by how far it is from its target impedance, and lists the worst nets first.", slow=True),
+    Analysis("pairs", "Differential pairs", "Whole board",
+             [Field("net", "Pair", "net", "", choices=["all"], tip="Either net of a pair. Pairs are found by their names: _P and _N, + and -, DP and DN"),
+              num("target", "Target", 90, "Ω", "Between the two lines. 90 for USB, 100 for Ethernet, HDMI and LVDS, 85 for PCIe"), num("tol", "Tolerance", 10, "%"),
+              num("skew", "Allowed skew", 20, "ps", "How much later one line may arrive. Take it from the interface's standard"),
+              num("rate", "Data rate", 0.48, "Gbit/s", "0.48 is USB 2.0. The loss is given at half of this")],
+             lambda b, v, c: integrity.differential(b, c.folder, v["net"], v["target"], v["tol"], v["skew"], v["rate"], say=c.say),
+             "Impedance, length difference, skew and loss of each pair, and where the difference is made.", slow=True),
+    Analysis("tree", "Power tree", "Whole board", FEED,
+             lambda b, v, c: integrity.power_tree(b, c.folder, v["inputs"], v["loads"], c.say),
+             "Who feeds whom, from the input through the regulators to each chip, with the current and the losses."),
+    Analysis("rails", "Voltage drop on all supplies", "Whole board",
+             [*FEED, num("limit", "Allowed drop", 3, "%"), num("temp", "Copper temperature", 25, "°C")],
+             lambda b, v, c: integrity.all_rails(b, c.folder, v["inputs"], v["loads"], v["limit"], v["temp"], c.say),
+             "The voltage every chip really gets, through beads, fuses and coils, and the vias that carry too much.", slow=True),
+    Analysis("chip", "Supply impedance at a chip", "Whole board",
+             [Field("component", "Chip", "component"), Field("rail", "Supply", "net", "", choices=["auto"]), *FEED,
+              num("ripple", "Allowed ripple", 5, "%"), num("step", "Current step", 0.5, "A", "How much more the chip suddenly draws"),
+              num("rout", "Regulator resistance", 0, "mΩ", "0 uses the part data, or a typical 2 mΩ"), num("lout", "Regulator inductance", 0, "nH", "0 uses the part data, or a typical 20 nH")],
+             lambda b, v, c: integrity.chip_supply(b, c.folder, v["component"], v["rail"], v["inputs"], v["loads"], v["ripple"], v["step"], v["rout"], v["lout"], c.say),
+             "Which capacitors help this chip most, where its supply is weak, and what to add. Works without copper planes too.", slow=True),
     Analysis("impedance", "Trace impedance", "Signals",
              [Field("layer", "Layer", "layer"), num("width", "Trace width", 0.2, "mm"),
               num("target", "Wanted impedance", 50, "Ω"), num("fmax", "Up to", 6, "GHz"),
@@ -237,6 +271,14 @@ def defaults(a: Analysis, board):
             v = max(on, key=lambda c: len(c.pads)).ref if on else ""
         out[f.key] = v
     if board:
+        if any(f.key == "inputs" for f in a.fields):
+            try:
+                out["inputs"], out["loads"] = powertree.suggest(board)
+            except ValueError:
+                pass                        # wrong part data: running the tool says what is wrong
+        if a.key == "chip":
+            chips = [c for c in board.components if detect(c)[0] == "IC" and any(RAIL.search(n) for n in c.nets)]
+            out["component"] = max(chips, key=lambda c: len(c.pads)).ref if chips else out["component"]
         if a.key == "boardfilter":
             out["start"], out["end"] = filters.default_ends(board)
         for f in a.fields:
